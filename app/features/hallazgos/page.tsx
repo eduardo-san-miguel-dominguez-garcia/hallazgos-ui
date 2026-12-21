@@ -144,7 +144,6 @@ export default function HallazgosPage() {
     evidences,
     isInitialLoading,
     isFetching,
-    filtersPending,
     isError,
     countEvidence,
     page,
@@ -152,7 +151,7 @@ export default function HallazgosPage() {
     rowsPerPage,
     setRowsPerPage,
   } = useEvidences(filters, sort.sort);
-  const isUpdating = filtersPending || (isFetching && !isInitialLoading);
+  const isUpdating = isFetching && !isInitialLoading;
 
   const router = useRouter();
   const bottomNavVisible = useBottomNavVisible();

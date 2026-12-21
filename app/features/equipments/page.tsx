@@ -11,12 +11,11 @@ import { Button } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import { toast } from "sonner";
 
-import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
+import { usePaginatedList, useRestoredPlantId, useTableSort, useFilterDraft } from "@hooks";
 import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import { useConfirmDialog } from "@shared/components/ConfirmDialog";
 import { DeleteAction, EditAction, RowActions } from "@shared/components/RowActions";
 import type { ResponsiveColumn } from "@shared/components/ResponsiveTable";
@@ -129,6 +128,9 @@ export default function EquipmentsPage() {
     manufacturingPlantId: restoredPlant,
     name: "",
   });
+  // El panel edita un borrador; la lista consulta con lo aplicado (`filters`).
+  const draft = useFilterDraft(filters, setFilters);
+  const { value: draftFilters, set: setDraftFilters } = draft;
 
   const { confirm, confirmDialog } = useConfirmDialog();
   const sort = useTableSort("equipments", EQUIPMENT_SORT_OPTIONS, EQUIPMENT_DEFAULT_SORT);
@@ -196,21 +198,18 @@ export default function EquipmentsPage() {
             key: "manufacturingPlantId",
             label: "Planta",
             value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
-            onRemove: () => setFilters({ ...filters, manufacturingPlantId: "" }),
+            onRemove: () => draft.applyNow({ ...filters, manufacturingPlantId: "" }),
           },
           !!filters.name && {
             key: "name",
             label: "Nombre",
             value: filters.name,
-            onRemove: () => setFilters({ ...filters, name: "" }),
+            onRemove: () => draft.applyNow({ ...filters, name: "" }),
           },
         )}
-        onClearAll={() => setFilters({ manufacturingPlantId: "", name: "" })}
+        draft={draft.control}
+        onClearAll={() => draft.replace({ manufacturingPlantId: "", name: "" })}
       >
-        <ClearFiltersButton
-          visible={!!filters.name || !!filters.manufacturingPlantId}
-          onClick={() => setFilters({ manufacturingPlantId: "", name: "" })}
-        />
         <Grid
           size={{
             xs: 12,
@@ -222,10 +221,10 @@ export default function EquipmentsPage() {
             embedded
             label="Planta"
             isFilter={true}
-            value={filters.manufacturingPlantId}
+            value={draftFilters.manufacturingPlantId}
             onChange={(e) => {
-              setFilters({
-                ...filters,
+              setDraftFilters({
+                ...draftFilters,
                 manufacturingPlantId: e.target.value,
               });
             }}
@@ -242,11 +241,11 @@ export default function EquipmentsPage() {
             label="Nombre"
             fullWidth
             variant="outlined"
-            value={filters.name}
+            value={draftFilters.name}
             autoComplete="off"
             onChange={(e) => {
-              setFilters({
-                ...filters,
+              setDraftFilters({
+                ...draftFilters,
                 name: e.target.value,
               });
             }}

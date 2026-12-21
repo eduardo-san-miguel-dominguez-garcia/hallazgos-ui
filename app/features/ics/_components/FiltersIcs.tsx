@@ -4,9 +4,8 @@ import { Grid } from "@mui/material";
 import { Paper } from "@mui/material";
 import { TextField } from "@mui/material";
 
-import { EMPTY_CATALOG, useIcsCatalogs } from "@hooks";
+import { EMPTY_CATALOG, useIcsCatalogs, useFilterDraft } from "@hooks";
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import SelectDefault from "@components/SelectDefault";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
 import { useUserSessionStore } from "@store";
@@ -33,7 +32,10 @@ interface Props {
   sort?: TableSortControl;
 }
 
-const FiltersIcs = ({ filters, setFilters, count, sort }: Props) => {
+const FiltersIcs = ({ filters: applied, setFilters: setApplied, count, sort }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   const catalogs = useIcsCatalogs().data ?? EMPTY_CATALOG;
 
   // Las áreas cuelgan de cada estándar; se aplanan sin repetir.
@@ -49,24 +51,25 @@ const FiltersIcs = ({ filters, setFilters, count, sort }: Props) => {
 
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
 
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
-      onRemove: () => setFilters({ ...filters, manufacturingPlantId: "" }),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
+      onRemove: () => draft.applyNow({ ...applied, manufacturingPlantId: "" }),
     },
-    !!filters.areaOfBehaviorId && {
+    !!applied.areaOfBehaviorId && {
       key: "areaOfBehaviorId",
       label: "Área",
-      value: optionLabel(filters.areaOfBehaviorId, areasOfBehavior),
-      onRemove: () => setFilters({ ...filters, areaOfBehaviorId: "" }),
+      value: optionLabel(applied.areaOfBehaviorId, areasOfBehavior),
+      onRemove: () => draft.applyNow({ ...applied, areaOfBehaviorId: "" }),
     },
-    !!filters.name && {
+    !!applied.name && {
       key: "name",
       label: "Regla / Estándar",
-      value: filters.name,
-      onRemove: () => setFilters({ ...filters, name: "" }),
+      value: applied.name,
+      onRemove: () => draft.applyNow({ ...applied, name: "" }),
     },
   );
 
@@ -75,12 +78,9 @@ const FiltersIcs = ({ filters, setFilters, count, sort }: Props) => {
       sort={sort}
       count={count}
       activeFilters={activeFilters}
-      onClearAll={() => setFilters(DEFAULT_FILTERS_ICS)}
+      draft={draft.control}
+      onClearAll={() => draft.replace(DEFAULT_FILTERS_ICS)}
     >
-      <ClearFiltersButton
-        visible={!!filters.name || !!filters.manufacturingPlantId || !!filters.areaOfBehaviorId}
-        onClick={() => setFilters(DEFAULT_FILTERS_ICS)}
-      />
       <SelectManufacturingPlantsOwn
         value={filters.manufacturingPlantId}
         onChange={(e) =>

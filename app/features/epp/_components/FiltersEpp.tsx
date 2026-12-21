@@ -5,7 +5,7 @@ import { Paper } from "@mui/material";
 import { TextField } from "@mui/material";
 import dayjs from "dayjs";
 
-import { EMPTY_CATALOG, useCatalog, useEmployeeCatalogs } from "@hooks";
+import { EMPTY_CATALOG, useCatalog, useEmployeeCatalogs, useFilterDraft } from "@hooks";
 import SelectDefault from "@components/SelectDefault";
 import DateFieldDMY from "@routes/gemba-walk/calendar/_components/DateFieldDMY";
 import FilterBar, {
@@ -13,7 +13,6 @@ import FilterBar, {
   formatDateDMY,
   optionLabel,
 } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import { Equipment } from "@interfaces";
 import { EquipmentsService } from "@services";
 import type { TableSortControl } from "@hooks/useTableSort";
@@ -51,14 +50,23 @@ interface Props {
 }
 
 const FiltersEpp = ({
-  manufacturingPlantId,
+  manufacturingPlantId: appliedPlantId,
   onManufacturingPlantChange,
   manufacturingPlants,
-  filters,
-  setFilters,
+  filters: appliedFilters,
+  setFilters: setAppliedFilters,
   count,
   sort,
 }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar. La planta
+  // vive aparte en la página, pero en el panel se edita y aplica con lo demás.
+  const applied = { ...appliedFilters, manufacturingPlantId: appliedPlantId };
+  const draft = useFilterDraft(applied, ({ manufacturingPlantId: plantId, ...rest }) => {
+    onManufacturingPlantChange(plantId);
+    setAppliedFilters(rest);
+  });
+  const { value: filters, set: setFilters } = draft;
+  const { manufacturingPlantId } = filters;
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const needsEmployeeCatalogs = filtersExpanded || !!filters.areaId || !!filters.positionId;
   const needsEquipmentsCatalog =
@@ -74,52 +82,49 @@ const FiltersEpp = ({
     ? (plantEquipments ?? EMPTY_CATALOG)
     : EMPTY_CATALOG;
 
-  const hasFiltersToClear = (Object.keys(DEFAULT_FILTERS_EPP) as (keyof IFiltersEpp)[]).some(
-    (key) => filters[key] !== DEFAULT_FILTERS_EPP[key],
-  );
-
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
     // Planta obligatoria: se muestra, pero no se puede quitar.
-    !!manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(manufacturingPlantId, manufacturingPlants),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
     },
-    !!filters.search && {
+    !!applied.search && {
       key: "search",
       label: "Colaborador",
-      value: filters.search,
-      onRemove: () => setFilters({ ...filters, search: "" }),
+      value: applied.search,
+      onRemove: () => draft.applyNow({ ...applied, search: "" }),
     },
-    !!filters.areaId && {
+    !!applied.areaId && {
       key: "areaId",
       label: "Área",
-      value: optionLabel(filters.areaId, catalogs?.areas ?? []),
-      onRemove: () => setFilters({ ...filters, areaId: "" }),
+      value: optionLabel(applied.areaId, catalogs?.areas ?? []),
+      onRemove: () => draft.applyNow({ ...applied, areaId: "" }),
     },
-    !!filters.positionId && {
+    !!applied.positionId && {
       key: "positionId",
       label: "Cargo",
-      value: optionLabel(filters.positionId, catalogs?.positions ?? []),
-      onRemove: () => setFilters({ ...filters, positionId: "" }),
+      value: optionLabel(applied.positionId, catalogs?.positions ?? []),
+      onRemove: () => draft.applyNow({ ...applied, positionId: "" }),
     },
-    !!filters.equipmentId && {
+    !!applied.equipmentId && {
       key: "equipmentId",
       label: "Equipo",
-      value: optionLabel(filters.equipmentId, equipments),
-      onRemove: () => setFilters({ ...filters, equipmentId: "" }),
+      value: optionLabel(applied.equipmentId, equipments),
+      onRemove: () => draft.applyNow({ ...applied, equipmentId: "" }),
     },
-    !!filters.startDate && {
+    !!applied.startDate && {
       key: "startDate",
       label: "Desde",
-      value: formatDateDMY(filters.startDate),
-      onRemove: () => setFilters({ ...filters, startDate: "" }),
+      value: formatDateDMY(applied.startDate),
+      onRemove: () => draft.applyNow({ ...applied, startDate: "" }),
     },
-    !!filters.endDate && {
+    !!applied.endDate && {
       key: "endDate",
       label: "Hasta",
-      value: formatDateDMY(filters.endDate),
-      onRemove: () => setFilters({ ...filters, endDate: "" }),
+      value: formatDateDMY(applied.endDate),
+      onRemove: () => draft.applyNow({ ...applied, endDate: "" }),
     },
   );
 
@@ -129,19 +134,29 @@ const FiltersEpp = ({
       count={count}
       activeFilters={activeFilters}
       onExpandedChange={setFiltersExpanded}
-      onClearAll={() => setFilters(DEFAULT_FILTERS_EPP)}
+      draft={draft.control}
+      onClearAll={() =>
+        // La planta es obligatoria: se conserva.
+        draft.replace({
+          ...DEFAULT_FILTERS_EPP,
+          manufacturingPlantId: applied.manufacturingPlantId,
+        })
+      }
     >
-      <ClearFiltersButton
-        visible={hasFiltersToClear}
-        onClick={() => setFilters(DEFAULT_FILTERS_EPP)}
-      />
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <SelectManufacturingPlantsOwn
           embedded
           isFilter
           label="Planta"
           value={manufacturingPlantId}
-          onChange={(e) => onManufacturingPlantChange(e.target.value)}
+          onChange={(e) =>
+            setFilters({
+              ...filters,
+              manufacturingPlantId: e.target.value,
+              // Los equipos son por planta.
+              equipmentId: "",
+            })
+          }
           validationEmpty
         />
       </Grid>

@@ -67,7 +67,6 @@ const MainTypesPage = () => {
         filters={filters}
         setFilters={setFilters}
         count={count}
-        canClear={JSON.stringify(filters) !== JSON.stringify(defaultFilters())}
         onClear={() => setFilters(defaultFilters())}
       />
       <BoneSkeleton name="main-types-list" bones={listBones} loading={isLoading}>

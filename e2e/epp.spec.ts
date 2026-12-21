@@ -417,6 +417,8 @@ test.describe("EPP: lista de entregas", () => {
     // Buscar muestra la lista con la búsqueda.
     const search = page.getByLabel("Colaborador (nombre o cédula)");
     await search.fill("ana");
+    // Enter aplica, como "Aplicar filtros".
+    await search.press("Enter");
     await expect.poll(() => listRequests.at(-1)?.searchParams.get("search")).toBe("ana");
     await expect(prompt).toHaveCount(0);
     await expect(page.getByText("Sin resultados")).toBeVisible();
@@ -424,6 +426,7 @@ test.describe("EPP: lista de entregas", () => {
     // Al limpiarla vuelve la invitación, sin otra consulta.
     const loaded = listRequests.length;
     await search.fill("");
+    await search.press("Enter");
     await expect(prompt).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(listRequests).toHaveLength(loaded);

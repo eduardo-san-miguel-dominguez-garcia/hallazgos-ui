@@ -2,10 +2,11 @@ import type { Page } from "@playwright/test";
 
 import { captureWrites } from "./support/api";
 import { expect, test } from "./support/fixtures";
-import { openFilters, trackPageErrors } from "./support/ui";
+import { applyFilters, openFilters, trackPageErrors } from "./support/ui";
 
 // Listados: botones del encabezado (Actualizar y altas), cada filtro de la
-// barra "Filtros" (quitar chip por chip, "Limpiar todo" y limpiar), paginar y
+// barra "Filtros" (aplicar, descartar, quitar chip por chip y "Limpiar
+// todo"), paginar y
 // eliminar el primer registro tras confirmar. Las eliminaciones se
 // interceptan (captureWrites): no se toca la base.
 
@@ -32,8 +33,11 @@ const LISTS = [
   "/gemba-walk/calendar",
 ];
 
-/** Llena cada texto, fecha y select de la barra de filtros. */
-const fillFilters = async (page: Page) => {
+/**
+ * Llena cada texto, fecha y select de la barra de filtros y, salvo
+ * `apply: false`, los aplica.
+ */
+const fillFilters = async (page: Page, { apply = true }: { apply?: boolean } = {}) => {
   const bar = page.getByRole("region", { name: "Filtros" });
   await openFilters(page);
 
@@ -55,7 +59,6 @@ const fillFilters = async (page: Page) => {
     const textbox = textboxes.nth(i);
     if (!(await textbox.isEditable())) continue;
     await textbox.fill("1");
-    await page.waitForTimeout(600);
   }
 
   // Los selects pueden aparecer al elegir otros (p. ej. tras la planta).
@@ -94,6 +97,7 @@ const fillFilters = async (page: Page) => {
     }
     await page.waitForTimeout(300);
   }
+  if (apply) await applyFilters(page);
 };
 
 /** Cierra el panel: los filtros aplicados se ven como chips. */
@@ -106,8 +110,9 @@ const collapseFilters = async (page: Page) => {
 };
 
 /**
- * Aplica los filtros y los quita de las tres formas: chip por chip, "Limpiar
- * todo" (con el panel cerrado) y "Limpiar filtros" (con el panel abierto).
+ * Los campos no consultan hasta "Aplicar filtros"; "Descartar" los regresa.
+ * Después aplica los filtros y los quita de tres formas: chip por chip,
+ * "Limpiar todo" con el panel cerrado y con el panel abierto.
  */
 const exerciseFilters = async (page: Page) => {
   const bar = page.getByRole("region", { name: "Filtros" });
@@ -115,6 +120,31 @@ const exerciseFilters = async (page: Page) => {
 
   const applied = page.getByRole("group", { name: "Filtros aplicados" });
   const removeIcons = applied.locator(".MuiChip-deleteIcon");
+  const panel = page.getByRole("form", { name: "Editar filtros" });
+  const apply = panel.getByRole("button", { name: /^Aplicar filtros/ });
+
+  // Sin aplicar: ninguna consulta y un aviso de cambios pendientes.
+  await openFilters(page);
+  await expect(apply).toBeDisabled();
+  const listRequests: string[] = [];
+  const onRequest = (request: { url: () => string; method: () => string }) => {
+    if (request.method() === "GET" && /\/api\/v1\//.test(request.url())) {
+      listRequests.push(request.url());
+    }
+  };
+  await fillFilters(page, { apply: false });
+  await page.waitForLoadState("networkidle");
+  page.on("request", onRequest);
+  if (await apply.isEnabled()) {
+    await expect(bar.getByText(/cambios? sin aplicar/).first()).toBeVisible();
+    await panel.getByRole("button", { name: "Descartar" }).click();
+    await expect(apply).toBeDisabled();
+    await expect(bar.getByText(/cambios? sin aplicar/)).toHaveCount(0);
+  }
+  await page.waitForTimeout(300);
+  page.off("request", onRequest);
+  // Descartar no consulta: la lista sigue con lo aplicado.
+  expect(listRequests.filter((url) => !/view=options/.test(url))).toEqual([]);
 
   await fillFilters(page);
   await collapseFilters(page);
@@ -135,10 +165,11 @@ const exerciseFilters = async (page: Page) => {
   if (await clearAll.isVisible().catch(() => false)) await clearAll.click();
 
   await fillFilters(page);
-  const clear = page.getByRole("button", { name: "Limpiar filtros" });
+  await openFilters(page);
+  const clear = panel.getByRole("button", { name: "Limpiar todo" });
   if (await clear.isVisible()) {
     await clear.click();
-    await expect(clear).toBeHidden();
+    await expect(apply).toBeDisabled();
   }
   await page.waitForLoadState("networkidle");
 };

@@ -4,12 +4,11 @@ import { Grid } from "@mui/material";
 import { Paper } from "@mui/material";
 import { TextField } from "@mui/material";
 
-import { EMPTY_CATALOG, useAreas, useManufacturingPlants } from "@hooks";
+import { EMPTY_CATALOG, useAreas, useFilterDraft, useManufacturingPlants } from "@hooks";
 import SelectDefault from "@components/SelectDefault";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
 
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersZones {
@@ -32,7 +31,11 @@ interface Props {
   sort?: TableSortControl;
 }
 
-const FiltersZones = ({ filters, setFilters, count, sort }: Props) => {
+const FiltersZones = ({ filters: applied, setFilters: setApplied, count, sort }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
+
   // Las zonas (areas) se acotan a la planta elegida.
   const { data: areasData } = useAreas({
     manufacturingPlantId: filters.manufacturingPlantId,
@@ -48,28 +51,25 @@ const FiltersZones = ({ filters, setFilters, count, sort }: Props) => {
 
   const manufacturingPlants = useManufacturingPlants().data ?? EMPTY_CATALOG;
 
-  const hasFiltersToClear = (Object.keys(DEFAULT_FILTERS_ZONES) as (keyof IFiltersZones)[]).some(
-    (key) => filters[key] !== DEFAULT_FILTERS_ZONES[key],
-  );
-
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.name && {
+    !!applied.name && {
       key: "name",
       label: "Nombre",
-      value: filters.name,
-      onRemove: () => setFilters({ ...filters, name: "" }),
+      value: applied.name,
+      onRemove: () => draft.applyNow({ ...applied, name: "" }),
     },
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
-      onRemove: () => setFilters({ ...filters, manufacturingPlantId: "", areaId: "" }),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
+      onRemove: () => draft.applyNow({ ...applied, manufacturingPlantId: "", areaId: "" }),
     },
-    !!filters.areaId && {
+    !!applied.areaId && {
       key: "areaId",
       label: "Zona",
-      value: optionLabel(filters.areaId, areas),
-      onRemove: () => setFilters({ ...filters, areaId: "" }),
+      value: optionLabel(applied.areaId, areas),
+      onRemove: () => draft.applyNow({ ...applied, areaId: "" }),
     },
   );
 
@@ -78,12 +78,9 @@ const FiltersZones = ({ filters, setFilters, count, sort }: Props) => {
       sort={sort}
       count={count}
       activeFilters={activeFilters}
-      onClearAll={() => setFilters(DEFAULT_FILTERS_ZONES)}
+      draft={draft.control}
+      onClearAll={() => draft.replace(DEFAULT_FILTERS_ZONES)}
     >
-      <ClearFiltersButton
-        visible={hasFiltersToClear}
-        onClick={() => setFilters(DEFAULT_FILTERS_ZONES)}
-      />
       <Grid
         size={{
           xs: 12,

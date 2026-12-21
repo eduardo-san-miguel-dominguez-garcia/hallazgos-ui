@@ -8,5 +8,6 @@ export * from "./useUploadProgress";
 export * from "./useGembaWalkAccess";
 export * from "./useIdempotencyKey";
 export * from "./useDebouncedFilters";
+export * from "./useFilterDraft";
 export * from "./useRestoredPlantId";
 export * from "./useStaggerNewItems";

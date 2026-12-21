@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
-import { pickMany, recordCount, sessionPlants } from "./support/ui";
+import { applyFilters, pickMany, recordCount, sessionPlants } from "./support/ui";
 
 // Nombre de los archivos descargados: se toma de Content-Disposition y, si no
 // sirve, se arma uno de respaldo. Las descargas devuelven un archivo fijo.
@@ -215,8 +215,8 @@ test.describe("Nombres de descarga", () => {
 
     for (const ids of ["5", "5,6"]) {
       await page.getByLabel("ID(s)").fill(ids);
-      // Los IDs se aplican tras una pausa.
-      await page.waitForTimeout(1200);
+      // El Excel sale con lo aplicado.
+      await applyFilters(page);
       const request = page.waitForRequest((r) => r.url().includes("/download/xlsx"));
       const download = page.waitForEvent("download");
       await downloadExcel(page);

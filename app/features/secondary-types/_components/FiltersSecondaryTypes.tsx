@@ -2,11 +2,10 @@ import { Grid } from "@mui/material";
 import { Paper } from "@mui/material";
 import { TextField } from "@mui/material";
 
-import { EMPTY_CATALOG, useMainTypes } from "@hooks";
+import { EMPTY_CATALOG, useMainTypes, useFilterDraft } from "@hooks";
 import SelectMainTypes from "@components/SelectMainTypes";
 
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersSecondaryTypes {
@@ -18,41 +17,54 @@ interface Props {
   filters: IFiltersSecondaryTypes;
   setFilters: (filters: IFiltersSecondaryTypes) => void;
   count: number;
-  // Visible cuando algún filtro difiere del valor por defecto.
-  canClear?: boolean;
   onClear?: () => void;
   // Orden de la tabla: referencia y controles en la barra.
   sort?: TableSortControl;
 }
 
 const FiltersSecondaryTypes = ({
-  filters,
-  setFilters,
+  filters: applied,
+  setFilters: setApplied,
   count,
-  canClear = false,
   onClear,
   sort,
 }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   const mainTypes = useMainTypes().data ?? EMPTY_CATALOG;
 
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.name && {
+    !!applied.name && {
       key: "name",
       label: "Nombre",
-      value: filters.name,
-      onRemove: () => setFilters({ ...filters, name: "" }),
+      value: applied.name,
+      onRemove: () => draft.applyNow({ ...applied, name: "" }),
     },
-    !!filters.mainTypeId && {
+    !!applied.mainTypeId && {
       key: "mainTypeId",
       label: "Criterio",
-      value: optionLabel(filters.mainTypeId, mainTypes),
-      onRemove: () => setFilters({ ...filters, mainTypeId: "" }),
+      value: optionLabel(applied.mainTypeId, mainTypes),
+      onRemove: () => draft.applyNow({ ...applied, mainTypeId: "" }),
     },
   );
 
   return (
-    <FilterBar sort={sort} count={count} activeFilters={activeFilters} onClearAll={onClear}>
-      <ClearFiltersButton visible={canClear} onClick={() => onClear?.()} />
+    <FilterBar
+      sort={sort}
+      count={count}
+      activeFilters={activeFilters}
+      draft={draft.control}
+      onClearAll={
+        onClear &&
+        (() => {
+          // Limpia también lo que no se había aplicado.
+          draft.control.discard();
+          onClear();
+        })
+      }
+    >
       <Grid
         size={{
           xs: 12,

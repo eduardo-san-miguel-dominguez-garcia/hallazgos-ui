@@ -3,7 +3,7 @@ import { Paper } from "@mui/material";
 import { TextField } from "@mui/material";
 
 import FilterBar from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
+import { useFilterDraft } from "@hooks";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersMainTypes {
@@ -14,40 +14,48 @@ interface Props {
   filters: IFiltersMainTypes;
   setFilters: (filters: IFiltersMainTypes) => void;
   count: number;
-  // Visible cuando algún filtro difiere del valor por defecto.
-  canClear?: boolean;
   onClear?: () => void;
   // Orden de la tabla: referencia y controles en la barra.
   sort?: TableSortControl;
 }
 
 const FiltersMainTypes = ({
-  filters,
-  setFilters,
+  filters: applied,
+  setFilters: setApplied,
   count,
-  canClear = false,
   onClear,
   sort,
 }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
+
   return (
     <FilterBar
       sort={sort}
       count={count}
       activeFilters={
-        filters.name
+        applied.name
           ? [
               {
                 key: "name",
                 label: "Nombre",
-                value: filters.name,
-                onRemove: () => setFilters({ ...filters, name: "" }),
+                value: applied.name,
+                onRemove: () => draft.applyNow({ ...applied, name: "" }),
               },
             ]
           : []
       }
-      onClearAll={onClear}
+      draft={draft.control}
+      onClearAll={
+        onClear &&
+        (() => {
+          // Limpia también lo que no se había aplicado.
+          draft.control.discard();
+          onClear();
+        })
+      }
     >
-      <ClearFiltersButton visible={canClear} onClick={() => onClear?.()} />
       <Grid
         size={{
           xs: 12,

@@ -1,4 +1,4 @@
-import { ReactNode, Ref, useId, useRef, useState } from "react";
+import { FormEvent, ReactNode, Ref, useId, useRef, useState } from "react";
 
 import type { SxProps, Theme } from "@mui/material";
 
@@ -16,6 +16,7 @@ import { TextField } from "@mui/material";
 import { ToggleButton } from "@mui/material";
 import { ToggleButtonGroup } from "@mui/material";
 import { Typography } from "@mui/material";
+import { useMediaQuery } from "@mui/material";
 import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
 import CancelIcon from "@mui/icons-material/Cancel";
@@ -24,8 +25,12 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FilterListIcon from "@mui/icons-material/FilterList";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import SwapVertIcon from "@mui/icons-material/SwapVert";
+import CheckIcon from "@mui/icons-material/Check";
+import EditNoteIcon from "@mui/icons-material/EditNote";
 
 import type { TableSortControl } from "@hooks/useTableSort";
+import type { FilterDraftControl } from "@hooks/useFilterDraft";
+import { BOTTOM_NAV_HEIGHT, useBottomNavVisible } from "./MobileBottomNav";
 import {
   directionLabel,
   findSortOption,
@@ -62,6 +67,10 @@ interface FilterBarProps {
   sx?: SxProps<Theme>;
   // Notifica al abrir/cerrar el panel (p. ej. para diferir catálogos de filtros).
   onExpandedChange?: (expanded: boolean) => void;
+  // Filtros con botón "Aplicar" (useFilterDraft): los campos editan un
+  // borrador y la lista solo consulta al aplicar. `activeFilters` describe
+  // lo aplicado.
+  draft?: FilterDraftControl;
   // Campos de filtro, cada uno envuelto en un <Grid size={...}>.
   children: ReactNode;
 }
@@ -70,6 +79,9 @@ const countLabel = (count: number) => `${count} ${count === 1 ? "registro" : "re
 
 const activeLabel = (count: number) =>
   `${count} ${count === 1 ? "filtro activo" : "filtros activos"}`;
+
+const pendingLabel = (count: number) =>
+  `${count} ${count === 1 ? "cambio sin aplicar" : "cambios sin aplicar"}`;
 
 const visuallyHidden = {
   position: "absolute",
@@ -120,6 +132,7 @@ export default function FilterBar({
   sort,
   sx,
   onExpandedChange,
+  draft,
   children,
 }: FilterBarProps) {
   const titleId = useId();
@@ -135,6 +148,17 @@ export default function FilterBar({
   const activeCount = activeFilters.length;
   const hasActive = activeCount > 0;
   const canClearAll = !!onClearAll && activeFilters.some((f) => f.onRemove);
+  const dirty = !!draft?.dirty;
+  // En celular el panel ocupa la pantalla: al aplicar se cierra para ver los
+  // resultados. En escritorio queda abierto para seguir ajustando.
+  const isPhone = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
+
+  const applyDraft = (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!draft?.dirty) return;
+    draft.apply();
+    if (isPhone) updateExpanded(false);
+  };
 
   return (
     <Paper
@@ -204,7 +228,27 @@ export default function FilterBar({
                 </Box>
               </Box>
             )}
-            {!expanded && !hasActive && (
+            {dirty && (
+              <Chip
+                component="span"
+                size="small"
+                color="warning"
+                variant="outlined"
+                icon={<EditNoteIcon aria-hidden />}
+                label={
+                  <>
+                    <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                      {pendingLabel(draft.changes)}
+                    </Box>
+                    <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+                      Sin aplicar
+                    </Box>
+                  </>
+                }
+                sx={{ fontWeight: 600 }}
+              />
+            )}
+            {!expanded && !hasActive && !dirty && (
               <Typography
                 component="span"
                 variant="body2"
@@ -251,6 +295,15 @@ export default function FilterBar({
             // Tras abrir el panel, el foco va al selector de columna.
             setTimeout(() => sortFieldRef.current?.focus(), 250);
           }}
+        />
+      )}
+
+      {!expanded && dirty && (
+        <PendingReminder
+          changes={draft.changes}
+          onApply={() => applyDraft()}
+          onReview={() => updateExpanded(true)}
+          onDiscard={draft.discard}
         />
       )}
 
@@ -312,14 +365,174 @@ export default function FilterBar({
 
       {/* mountOnEnter: evita montar DatePickers pesados y controles ocultos mientras el panel está cerrado. */}
       <Collapse in={expanded} id={contentId} mountOnEnter>
-        <Box sx={{ px: { xs: 2, sm: 2.5 }, pb: { xs: 2, sm: 2.5 }, pt: 1 }}>
-          <Grid container spacing={2}>
-            {children}
-          </Grid>
-          {sort && <SortControls sort={sort} inputRef={sortFieldRef} />}
-        </Box>
+        {draft ? (
+          // Formulario: Enter en cualquier campo aplica.
+          <Box component="form" noValidate onSubmit={applyDraft} aria-label="Editar filtros">
+            <Box sx={{ px: { xs: 2, sm: 2.5 }, pt: 1, pb: 2 }}>
+              <Grid container spacing={2}>
+                {children}
+              </Grid>
+            </Box>
+            <ApplyBar
+              draft={draft}
+              onClearAll={onClearAll && (canClearAll || dirty) ? onClearAll : undefined}
+            />
+            {sort && (
+              <Box sx={{ px: { xs: 2, sm: 2.5 }, pb: { xs: 2, sm: 2.5 } }}>
+                <SortControls sort={sort} inputRef={sortFieldRef} />
+              </Box>
+            )}
+          </Box>
+        ) : (
+          <Box sx={{ px: { xs: 2, sm: 2.5 }, pb: { xs: 2, sm: 2.5 }, pt: 1 }}>
+            <Grid container spacing={2}>
+              {children}
+            </Grid>
+            {sort && <SortControls sort={sort} inputRef={sortFieldRef} />}
+          </Box>
+        )}
       </Collapse>
     </Paper>
+  );
+}
+
+// Pie del panel: estado del borrador y sus acciones. Pegado abajo mientras
+// se recorre un panel largo (en celular, encima de la barra inferior).
+function ApplyBar({ draft, onClearAll }: { draft: FilterDraftControl; onClearAll?: () => void }) {
+  const bottomNavVisible = useBottomNavVisible();
+
+  return (
+    <Box
+      sx={{
+        position: "sticky",
+        bottom: bottomNavVisible
+          ? `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom, 0px))`
+          : 0,
+        zIndex: 2,
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 1,
+        px: { xs: 2, sm: 2.5 },
+        py: 1.5,
+        borderTop: 1,
+        borderColor: "divider",
+        bgcolor: "background.paper",
+      }}
+    >
+      <Typography
+        component="output"
+        aria-live="polite"
+        variant="body2"
+        sx={{
+          flex: "1 1 auto",
+          minWidth: 0,
+          color: draft.dirty ? "warning.main" : "text.secondary",
+          fontWeight: draft.dirty ? 600 : 400,
+        }}
+      >
+        {draft.dirty ? pendingLabel(draft.changes) : "Los resultados muestran estos filtros"}
+      </Typography>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, ml: "auto" }}>
+        {onClearAll && (
+          <Button
+            size="small"
+            startIcon={<ClearAllIcon />}
+            onClick={onClearAll}
+            data-dd-action-name="Limpiar todos los filtros"
+            sx={{ textTransform: "none" }}
+          >
+            Limpiar todo
+          </Button>
+        )}
+        {draft.dirty && (
+          <Button
+            size="small"
+            onClick={draft.discard}
+            data-dd-action-name="Descartar cambios de filtros"
+            sx={{ textTransform: "none" }}
+          >
+            Descartar
+          </Button>
+        )}
+        <Button
+          type="submit"
+          variant="contained"
+          disabled={!draft.dirty}
+          startIcon={<CheckIcon />}
+          data-dd-action-name="Aplicar filtros"
+          sx={{ textTransform: "none", minWidth: 150 }}
+        >
+          {draft.dirty ? `Aplicar filtros (${draft.changes})` : "Aplicar filtros"}
+        </Button>
+      </Box>
+    </Box>
+  );
+}
+
+// Con el panel cerrado y cambios pendientes: que no parezca que la lista ya
+// está filtrada con ellos.
+function PendingReminder({
+  changes,
+  onApply,
+  onReview,
+  onDiscard,
+}: {
+  changes: number;
+  onApply: () => void;
+  onReview: () => void;
+  onDiscard: () => void;
+}) {
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 1,
+        mx: { xs: 2, sm: 2.5 },
+        mb: 1.5,
+        px: 1.5,
+        py: 1,
+        borderRadius: 1,
+        border: 1,
+        borderColor: "warning.main",
+        bgcolor: "action.hover",
+      }}
+    >
+      <EditNoteIcon fontSize="small" aria-hidden sx={{ color: "warning.main" }} />
+      <Typography component="output" variant="body2" sx={{ flex: "1 1 auto", minWidth: 0 }}>
+        Tienes {pendingLabel(changes)}. Los resultados todavía no los incluyen.
+      </Typography>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, ml: "auto" }}>
+        <Button
+          size="small"
+          onClick={onDiscard}
+          data-dd-action-name="Descartar cambios de filtros"
+          sx={{ textTransform: "none" }}
+        >
+          Descartar
+        </Button>
+        <Button
+          size="small"
+          onClick={onReview}
+          data-dd-action-name="Revisar cambios de filtros"
+          sx={{ textTransform: "none" }}
+        >
+          Revisar
+        </Button>
+        <Button
+          size="small"
+          variant="contained"
+          startIcon={<CheckIcon />}
+          onClick={onApply}
+          data-dd-action-name="Aplicar filtros"
+          sx={{ textTransform: "none" }}
+        >
+          Aplicar
+        </Button>
+      </Box>
+    </Box>
   );
 }
 

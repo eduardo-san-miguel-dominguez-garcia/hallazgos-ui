@@ -12,7 +12,7 @@ import FilterBar, {
   formatDateDMY,
   optionLabel,
 } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
+import { useFilterDraft } from "@hooks";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersExtinguisherInspections {
@@ -38,33 +38,42 @@ interface Props {
   sort?: TableSortControl;
 }
 
-const FiltersExtinguisherInspections = ({ filters, setFilters, count, sort }: Props) => {
+const FiltersExtinguisherInspections = ({
+  filters: applied,
+  setFilters: setApplied,
+  count,
+  sort,
+}: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
 
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
-      onRemove: () => setFilters({ ...filters, manufacturingPlantId: "" }),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
+      onRemove: () => draft.applyNow({ ...applied, manufacturingPlantId: "" }),
     },
-    !!filters.search && {
+    !!applied.search && {
       key: "search",
       label: "ID o Responsable",
-      value: filters.search,
-      onRemove: () => setFilters({ ...filters, search: "" }),
+      value: applied.search,
+      onRemove: () => draft.applyNow({ ...applied, search: "" }),
     },
-    !!filters.startDate && {
+    !!applied.startDate && {
       key: "startDate",
       label: "Desde",
-      value: formatDateDMY(filters.startDate),
-      onRemove: () => setFilters({ ...filters, startDate: "" }),
+      value: formatDateDMY(applied.startDate),
+      onRemove: () => draft.applyNow({ ...applied, startDate: "" }),
     },
-    !!filters.endDate && {
+    !!applied.endDate && {
       key: "endDate",
       label: "Hasta",
-      value: formatDateDMY(filters.endDate),
-      onRemove: () => setFilters({ ...filters, endDate: "" }),
+      value: formatDateDMY(applied.endDate),
+      onRemove: () => draft.applyNow({ ...applied, endDate: "" }),
     },
   );
 
@@ -73,18 +82,9 @@ const FiltersExtinguisherInspections = ({ filters, setFilters, count, sort }: Pr
       sort={sort}
       count={count}
       activeFilters={activeFilters}
-      onClearAll={() => setFilters(DEFAULT_FILTERS_EXTINGUISHER_INSPECTIONS)}
+      draft={draft.control}
+      onClearAll={() => draft.replace(DEFAULT_FILTERS_EXTINGUISHER_INSPECTIONS)}
     >
-      <ClearFiltersButton
-        visible={
-          !!filters.search ||
-          !!filters.manufacturingPlantId ||
-          !!filters.startDate ||
-          !!filters.endDate
-        }
-        onClick={() => setFilters(DEFAULT_FILTERS_EXTINGUISHER_INSPECTIONS)}
-      />
-
       <SelectManufacturingPlantsOwn
         value={filters.manufacturingPlantId}
         onChange={(e) =>

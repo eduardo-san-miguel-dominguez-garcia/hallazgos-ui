@@ -33,7 +33,7 @@ test.describe("Hallazgos", () => {
 
     await pickOption(page, "Planta");
     await expect.poll(() => recordCount(page), { timeout: 30_000 }).toBeLessThanOrEqual(total);
-    await expect(page.getByText("Limpiar filtros")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Filtros" })).toContainText("1 filtro activo");
 
     expect(errors).toEqual([]);
   });

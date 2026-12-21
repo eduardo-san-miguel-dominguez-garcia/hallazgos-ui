@@ -8,7 +8,7 @@ import { GEMBA_WALK_EVALUATION_CATEGORIES } from "@interfaces";
 import { useUserSessionStore } from "@store";
 
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
+import { useFilterDraft } from "@hooks";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersGembaWalkEvaluations {
@@ -21,8 +21,6 @@ interface Props {
   filters: IFiltersGembaWalkEvaluations;
   setFilters: (filters: IFiltersGembaWalkEvaluations) => void;
   count: number;
-  // Visible cuando algún filtro difiere del valor por defecto.
-  canClear?: boolean;
   onClear?: () => void;
   // Orden de la tabla: referencia y controles en la barra.
   sort?: TableSortControl;
@@ -35,39 +33,54 @@ export const categoryOptions = GEMBA_WALK_EVALUATION_CATEGORIES.map((category) =
 }));
 
 const FiltersGembaWalkEvaluations = ({
-  filters,
-  setFilters,
+  filters: applied,
+  setFilters: setApplied,
   count,
-  canClear = false,
   onClear,
   sort,
 }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
 
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
-      onRemove: () => setFilters({ ...filters, manufacturingPlantId: "" }),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
+      onRemove: () => draft.applyNow({ ...applied, manufacturingPlantId: "" }),
     },
-    !!filters.category && {
+    !!applied.category && {
       key: "category",
       label: "Categoría",
-      value: filters.category,
-      onRemove: () => setFilters({ ...filters, category: "" }),
+      value: applied.category,
+      onRemove: () => draft.applyNow({ ...applied, category: "" }),
     },
-    !!filters.search && {
+    !!applied.search && {
       key: "search",
       label: "Área o descripción",
-      value: filters.search,
-      onRemove: () => setFilters({ ...filters, search: "" }),
+      value: applied.search,
+      onRemove: () => draft.applyNow({ ...applied, search: "" }),
     },
   );
 
   return (
-    <FilterBar sort={sort} count={count} activeFilters={activeFilters} onClearAll={onClear}>
-      <ClearFiltersButton visible={canClear} onClick={() => onClear?.()} />
+    <FilterBar
+      sort={sort}
+      count={count}
+      activeFilters={activeFilters}
+      draft={draft.control}
+      onClearAll={
+        onClear &&
+        (() => {
+          // Limpia también lo que no se había aplicado.
+          draft.control.discard();
+          onClear();
+        })
+      }
+    >
       <SelectManufacturingPlantsOwn
         value={filters.manufacturingPlantId}
         onChange={(e) =>

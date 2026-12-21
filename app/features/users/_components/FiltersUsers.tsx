@@ -2,13 +2,18 @@ import { Grid } from "@mui/material";
 import { Paper } from "@mui/material";
 import { TextField } from "@mui/material";
 
-import { EMPTY_CATALOG, useManufacturingPlants, useProcesses, useZones } from "@hooks";
+import {
+  EMPTY_CATALOG,
+  useManufacturingPlants,
+  useProcesses,
+  useZones,
+  useFilterDraft,
+} from "@hooks";
 import SelectDefault from "@components/SelectDefault";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
 import SelectRules from "@components/SelectRules";
 import SelectZones from "@components/SelectZones";
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersUsers {
@@ -37,7 +42,10 @@ interface Props {
   sort?: TableSortControl;
 }
 
-const FiltersUsers = ({ filters, setFilters, count, sort }: Props) => {
+const FiltersUsers = ({ filters: applied, setFilters: setApplied, count, sort }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   // Zonas y procesos dependen de la planta.
   const processes =
     useProcesses(
@@ -52,46 +60,43 @@ const FiltersUsers = ({ filters, setFilters, count, sort }: Props) => {
       { enabled: !!filters.manufacturingPlantId },
     ).data ?? EMPTY_CATALOG;
 
-  const hasFiltersToClear = (Object.keys(DEFAULT_FILTERS_USERS) as (keyof IFiltersUsers)[]).some(
-    (key) => filters[key] !== DEFAULT_FILTERS_USERS[key],
-  );
-
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.search && {
+    !!applied.search && {
       key: "search",
       label: "Nombre o correo",
-      value: filters.search,
-      onRemove: () => setFilters({ ...filters, search: "" }),
+      value: applied.search,
+      onRemove: () => draft.applyNow({ ...applied, search: "" }),
     },
-    !!filters.rule && {
+    !!applied.rule && {
       key: "rule",
       label: "Rol",
-      value: filters.rule,
-      onRemove: () => setFilters({ ...filters, rule: "" }),
+      value: applied.rule,
+      onRemove: () => draft.applyNow({ ...applied, rule: "" }),
     },
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
       onRemove: () =>
-        setFilters({
-          ...filters,
+        draft.applyNow({
+          ...applied,
           manufacturingPlantId: "",
           zoneId: "",
           processId: "",
         }),
     },
-    !!filters.zoneId && {
+    !!applied.zoneId && {
       key: "zoneId",
       label: "Zona",
-      value: optionLabel(filters.zoneId, zones),
-      onRemove: () => setFilters({ ...filters, zoneId: "" }),
+      value: optionLabel(applied.zoneId, zones),
+      onRemove: () => draft.applyNow({ ...applied, zoneId: "" }),
     },
-    !!filters.processId && {
+    !!applied.processId && {
       key: "processId",
       label: "Proceso",
-      value: optionLabel(filters.processId, processes),
-      onRemove: () => setFilters({ ...filters, processId: "" }),
+      value: optionLabel(applied.processId, processes),
+      onRemove: () => draft.applyNow({ ...applied, processId: "" }),
     },
   );
 
@@ -100,12 +105,9 @@ const FiltersUsers = ({ filters, setFilters, count, sort }: Props) => {
       sort={sort}
       count={count}
       activeFilters={activeFilters}
-      onClearAll={() => setFilters(DEFAULT_FILTERS_USERS)}
+      draft={draft.control}
+      onClearAll={() => draft.replace(DEFAULT_FILTERS_USERS)}
     >
-      <ClearFiltersButton
-        visible={hasFiltersToClear}
-        onClick={() => setFilters(DEFAULT_FILTERS_USERS)}
-      />
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <Paper>
           <TextField

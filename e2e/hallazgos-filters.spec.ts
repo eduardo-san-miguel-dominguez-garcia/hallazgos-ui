@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
 import {
+  applyFilters,
   fillDate,
   openFilters,
   pickMany,
@@ -22,8 +23,23 @@ const nextQuery = (page: Page, match: (params: Record<string, string>) => boolea
     return match(Object.fromEntries(url.searchParams));
   });
 
-const chip = (page: Page, text: string | RegExp) =>
-  page.locator(".MuiChip-root").filter({ hasText: text });
+/** Cierra el panel: lo aplicado se ve como chips debajo de la barra. */
+const collapseFilters = async (page: Page) => {
+  const toggle = page
+    .getByRole("region", { name: "Filtros" })
+    .getByRole("button", { name: /^Filtros/ });
+  if ((await toggle.getAttribute("aria-expanded")) === "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+};
+
+/** Chip de un filtro aplicado (cierra el panel para verlo). */
+const chip = async (page: Page, text: string | RegExp) => {
+  await collapseFilters(page);
+  return page
+    .getByRole("group", { name: "Filtros aplicados" })
+    .locator(".MuiChip-root")
+    .filter({ hasText: text });
+};
 
 test.describe("Hallazgos: filtros", () => {
   // Antes "Tipo" quedaba deshabilitado sin clasificación: en celular se tocaba
@@ -102,6 +118,7 @@ test.describe("Hallazgos: filtros", () => {
     await calendar.getByRole("radio", { name: /^mar/i }).click();
     await calendar.getByRole("gridcell", { name: "15" }).click();
     await expect(calendar).toHaveCount(0);
+    await applyFilters(page);
     await byDate;
   });
 
@@ -109,29 +126,35 @@ test.describe("Hallazgos: filtros", () => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
     await page.goto("/hallazgos");
+    const bar = page.getByRole("region", { name: "Filtros" });
+    await expect(bar).toContainText("Sin filtros aplicados");
     await openFilters(page);
-    await expect(chip(page, "Sin filtros seleccionados")).toBeVisible();
 
-    // IDs: se normalizan las comas y se aplican tras una pausa.
+    // IDs: se normalizan las comas al aplicar (Enter, como el botón).
     const byIds = nextQuery(page, (v) => v.ids === "1,2");
     await page.getByLabel("ID(s)").fill("1,,2,");
+    await page.getByLabel("ID(s)").press("Enter");
     await byIds;
-    await expect(chip(page, "IDs: 1,2")).toBeVisible();
+    await expect(await chip(page, "IDs: 1,2")).toBeVisible();
+    await expect(page.getByLabel("ID(s)")).toHaveValue("1,2");
     const byId = nextQuery(page, (v) => v.id === "1");
+    await openFilters(page);
     await page.getByLabel("ID(s)").fill("1");
+    await applyFilters(page);
     await byId;
     await page.getByLabel("ID(s)").fill("");
+    await applyFilters(page);
 
     const [plant] = await sessionPlants(page);
     const byPlant = nextQuery(page, (v) => v.manufacturingPlantId === String(plant.id));
     await pickOption(page, "Planta", plant.name);
     await byPlant;
-    await expect(chip(page, `Planta: ${plant.name}`)).toBeVisible();
+    await expect(await chip(page, `Planta: ${plant.name}`)).toBeVisible();
 
     const byMainTypes = nextQuery(page, (v) => !!v.mainTypeIds);
     await pickMany(page, "Clasificación", 3);
     await byMainTypes;
-    await expect(chip(page, /^Clasificación: .+ \+1$/)).toBeVisible();
+    await expect(await chip(page, /^Clasificación: .+ \+1(?!\d)/)).toBeVisible();
 
     const bySecondary = nextQuery(page, (v) => !!v.secondaryTypeIds);
     await pickMany(page, "Tipo");
@@ -155,9 +178,13 @@ test.describe("Hallazgos: filtros", () => {
     await byDate;
     await fillDate(page, "Fecha fin", `31/12/${year}`);
 
-    await page.getByRole("button", { name: "Limpiar filtros" }).click();
-    await expect(chip(page, "Sin filtros seleccionados")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Limpiar filtros" })).toHaveCount(0);
+    await page
+      .getByRole("form", { name: "Editar filtros" })
+      .getByRole("button", { name: "Limpiar todo" })
+      .click();
+    await expect(page.getByLabel("ID(s)")).toHaveValue("");
+    await collapseFilters(page);
+    await expect(bar).toContainText("Sin filtros aplicados");
     expect(errors).toEqual([]);
   });
 
@@ -168,7 +195,7 @@ test.describe("Hallazgos: filtros", () => {
     const byResponsibles = nextQuery(page, (v) => !!v.responsibleIds);
     await pickMany(page, "Responsables", 3);
     await byResponsibles;
-    await expect(chip(page, /^Responsables: /)).toBeVisible();
+    await expect(await chip(page, /^Responsables: /)).toBeVisible();
   });
 
   // Los responsables de los lugares elegidos los filtra la API (zoneIds):
@@ -198,10 +225,11 @@ test.describe("Hallazgos: filtros", () => {
     await pickOption(page, "Planta", plant.name);
     // Elige al que no está en el lugar: al filtrar por lugar debe quitarse.
     expect(await pickMany(page, "Responsables")).toEqual(["E2E De la planta"]);
-    await expect(chip(page, "Responsables: E2E De la planta")).toBeVisible();
+    await expect(await chip(page, "Responsables: E2E De la planta")).toBeVisible();
 
     await pickMany(page, "Lugar");
-    await expect(chip(page, /^Responsables: /)).toHaveCount(0);
+    await expect(await chip(page, /^Responsables: /)).toHaveCount(0);
+    await openFilters(page);
     await page.getByRole("combobox", { name: "Responsables", exact: true }).click();
     const options = page
       .getByRole("listbox")
@@ -239,6 +267,27 @@ test.describe("Hallazgos: filtros", () => {
   });
   // "Sin zona" del dashboard: lugares sin zona. Excluye las zonas: con
   // ambas la API no devuelve nada.
+  // Un responsable que llega del dashboard y no está en la planta se quita y
+  // se aplica solo: no queda "1 cambio sin aplicar" que la persona no hizo.
+  test("un responsable de la URL que no corresponde se quita y se aplica solo", async ({
+    page,
+  }) => {
+    await page.goto("/hallazgos");
+    const [plant] = await sessionPlants(page);
+    await mockGet(page, "/users", [
+      { id: 9901, name: "E2E De la planta", email: "e2e-9901@example.com", role: "Supervisor" },
+    ]);
+    const pruned = nextQuery(
+      page,
+      (v) => v.manufacturingPlantId === String(plant.id) && v.responsibleIds === "9901",
+    );
+    await page.goto(`/hallazgos?manufacturingPlantId=${plant.id}&responsibleIds=9901,9999`);
+    await pruned;
+    const bar = page.getByRole("region", { name: "Filtros" });
+    await expect(bar.getByText(/sin aplicar/)).toHaveCount(0);
+    await expect(await chip(page, "Responsables: E2E De la planta")).toBeVisible();
+  });
+
   test("'Sin zona' llega por la URL y elegir una zona lo reemplaza", async ({ page }) => {
     await page.goto("/hallazgos");
     const [plant] = await sessionPlants(page);
@@ -263,25 +312,29 @@ test.describe("Hallazgos: filtros", () => {
     const first = await withoutArea;
     expect(new URL(first.url()).searchParams.has("areaIds")).toBe(false);
     await openFilters(page);
-    await expect(chip(page, "Zonas: Sin zona")).toBeVisible();
+    await expect(await chip(page, "Zonas: Sin zona")).toBeVisible();
 
     // Elegir una zona quita "Sin zona" (la opción sigue en la lista).
     const zones = page.getByRole("combobox", { name: "Zonas", exact: true });
+    await openFilters(page);
     await zones.click();
     await expect(page.getByRole("option", { name: "Sin zona" })).toBeVisible();
     const byArea = nextQuery(page, (v) => v.areaIds === "9902" && !v.withoutArea);
     await page.getByRole("option", { name: "E2E Almacén" }).click();
     await page.keyboard.press("Escape");
+    await applyFilters(page);
     await byArea;
-    await expect(chip(page, "Zonas: Sin zona")).toHaveCount(0);
+    await expect(await chip(page, "Zonas: Sin zona")).toHaveCount(0);
 
     // Y volver a elegir "Sin zona" quita las zonas.
+    await openFilters(page);
     await zones.click();
     const again = nextQuery(page, (v) => v.withoutArea === "true" && !v.areaIds);
     await page.getByRole("option", { name: "Sin zona" }).click();
     await page.keyboard.press("Escape");
+    await applyFilters(page);
     await again;
-    await expect(chip(page, "Zonas: Sin zona")).toBeVisible();
+    await expect(await chip(page, "Zonas: Sin zona")).toBeVisible();
   });
 });
 
@@ -298,6 +351,7 @@ test.describe("Hallazgos: quitar filtros", () => {
     );
     await openFilters(page);
     await page.getByLabel("ID(s)").fill("1");
+    await applyFilters(page);
     await pickMany(page, "Clasificación");
     await pickMany(page, "Tipo");
     await pickMany(page, "Zonas");
@@ -323,8 +377,9 @@ test.describe("Hallazgos: quitar filtros", () => {
       await removeIcons.first().click();
       await page.waitForTimeout(300);
     }
+    await collapseFilters(page);
     await expect(page.getByRole("region", { name: "Filtros" })).toContainText(
-      /Sin filtros (aplicados|seleccionados)/,
+      "Sin filtros aplicados",
     );
 
     // Fechas: el botón "Limpiar valor" de cada campo.
@@ -336,61 +391,73 @@ test.describe("Hallazgos: quitar filtros", () => {
       await field.click();
       await field.locator("..").getByRole("button", { name: "Limpiar valor" }).click();
     }
+    await applyFilters(page);
+    await collapseFilters(page);
     await expect(page.getByRole("region", { name: "Filtros" })).toContainText(
-      /Sin filtros (aplicados|seleccionados)/,
+      "Sin filtros aplicados",
     );
     expect(errors).toEqual([]);
   });
 });
 
-// Doherty: tras cambiar un filtro, la consulta espera 400 ms (una sola por
-// varias opciones seguidas) y la lista no cambiaba hasta que llegaba el
-// esqueleto. Ahora se atenúa con una barra desde el primer momento.
-test.describe("Hallazgos: respuesta inmediata al filtrar", () => {
-  test("la lista avisa que se va a actualizar antes de que salga la consulta", async ({ page }) => {
+// RUM (dic-2026): marcar "Tipo" opción por opción hacía una consulta por
+// clic y una persona llegó al límite de 30/min de la API. Ahora los campos
+// editan un borrador y la lista consulta una vez, al aplicar.
+test.describe("Hallazgos: consultar al aplicar", () => {
+  test("varias opciones son una sola consulta y solo al aplicar", async ({ page }) => {
     const errors = trackPageErrors(page);
-    // Cuándo se ve el aviso (en la página) y cuándo sale cada consulta de la
-    // lista (desde la prueba); mismo reloj.
-    await page.addInitScript(() => {
-      const seen: number[] = [];
-      (window as unknown as { __updating: number[] }).__updating = seen;
-      new MutationObserver(() => {
-        // Atenuada y con la barra a la vez.
-        if (
-          document.querySelector(
-            '[data-list-updating] [role="progressbar"][aria-label="Actualizando la lista"]',
-          )
-        )
-          seen.push(Date.now());
-      }).observe(document, { subtree: true, childList: true, attributes: true });
-    });
-    const requests: number[] = [];
+    const requests: string[] = [];
     page.on("request", (request) => {
-      if (new URL(request.url()).pathname.endsWith("/api/v1/evidences")) requests.push(Date.now());
+      if (new URL(request.url()).pathname.endsWith("/api/v1/evidences")) {
+        requests.push(request.url());
+      }
     });
-    const updatingTimes = () =>
-      page.evaluate(() => (window as unknown as { __updating: number[] }).__updating);
-
     await page.goto("/hallazgos");
     await openFilters(page);
-    await expect(page.locator("[data-list-updating]")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
     const before = requests.length;
 
-    const byId = nextQuery(page, (v) => v.id === "1");
     await page.getByLabel("ID(s)").fill("1");
-    // (No se espera a verla aquí: con la máquina cargada, los 400 ms pueden
-    // pasar antes de mirar. Lo anota la página.)
-    await byId;
-    const updating = await updatingTimes();
-    expect(requests.length).toBe(before + 1);
-    expect(updating.length).toBeGreaterThan(0);
-    // El aviso llegó antes que la consulta (la pausa de 400 ms).
-    expect(requests.at(-1)! - updating[0]).toBeGreaterThan(250);
+    await pickMany(page, "Clasificación", 2, { apply: false });
+    await pickMany(page, "Estatus", 3, { apply: false });
+    const bar = page.getByRole("region", { name: "Filtros" });
+    await expect(bar.getByText("3 cambios sin aplicar").first()).toBeVisible();
+    const apply = page.getByRole("button", { name: "Aplicar filtros (3)" });
+    await expect(apply).toBeEnabled();
+    await page.waitForTimeout(1000);
+    expect(requests.length).toBe(before);
 
-    // Ya consultando, el esqueleto toma su lugar y el aviso se va.
-    await expect(page.locator("[data-list-updating]")).toHaveCount(0);
-    await expect(page.getByRole("progressbar", { name: "Actualizando la lista" })).toHaveCount(0);
+    const query = nextQuery(page, (v) => v.id === "1" && !!v.mainTypeIds && !!v.statuses);
+    await apply.click();
+    await query;
+    await page.waitForLoadState("networkidle");
+    expect(requests.length).toBe(before + 1);
+    await expect(page.getByRole("button", { name: "Aplicar filtros", exact: true })).toBeDisabled();
     expect(errors).toEqual([]);
+  });
+
+  test("descartar regresa a lo aplicado sin consultar", async ({ page }) => {
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith("/api/v1/evidences")) {
+        requests.push(request.url());
+      }
+    });
+    await page.goto("/hallazgos");
+    await openFilters(page);
+    await page.waitForLoadState("networkidle");
+    const before = requests.length;
+
+    await page.getByLabel("ID(s)").fill("12");
+    // Con el panel cerrado el aviso sigue a la vista.
+    await collapseFilters(page);
+    await expect(page.getByRole("form", { name: "Editar filtros" })).toBeHidden();
+    await expect(page.getByText(/Tienes 1 cambio sin aplicar/)).toBeVisible();
+    await page.getByRole("button", { name: "Descartar" }).click();
+    await expect(page.getByText(/sin aplicar/)).toHaveCount(0);
+    await openFilters(page);
+    await expect(page.getByLabel("ID(s)")).toHaveValue("");
+    expect(requests.length).toBe(before);
   });
 });
 

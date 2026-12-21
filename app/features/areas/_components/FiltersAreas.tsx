@@ -5,7 +5,7 @@ import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsO
 
 import { useUserSessionStore } from "@store";
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
+import { useFilterDraft } from "@hooks";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersAreas {
@@ -26,21 +26,25 @@ interface Props {
   sort?: TableSortControl;
 }
 
-const FiltersAreas = ({ filters, setFilters, count, sort }: Props) => {
+const FiltersAreas = ({ filters: applied, setFilters: setApplied, count, sort }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
 
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.name && {
+    !!applied.name && {
       key: "name",
       label: "Nombre",
-      value: filters.name,
-      onRemove: () => setFilters({ ...filters, name: "" }),
+      value: applied.name,
+      onRemove: () => draft.applyNow({ ...applied, name: "" }),
     },
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
-      onRemove: () => setFilters({ ...filters, manufacturingPlantId: "" }),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
+      onRemove: () => draft.applyNow({ ...applied, manufacturingPlantId: "" }),
     },
   );
 
@@ -49,12 +53,9 @@ const FiltersAreas = ({ filters, setFilters, count, sort }: Props) => {
       sort={sort}
       count={count}
       activeFilters={activeFilters}
-      onClearAll={() => setFilters(DEFAULT_FILTERS_AREAS)}
+      draft={draft.control}
+      onClearAll={() => draft.replace(DEFAULT_FILTERS_AREAS)}
     >
-      <ClearFiltersButton
-        visible={!!filters.name || !!filters.manufacturingPlantId}
-        onClick={() => setFilters(DEFAULT_FILTERS_AREAS)}
-      />
       <Grid
         size={{
           xs: 12,

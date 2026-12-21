@@ -35,7 +35,7 @@ import { UserOption } from "@interfaces";
 import { DashboardService } from "@services/dashboard.service";
 import { UsersService } from "@services/users.service";
 import { useUserSessionStore } from "@store";
-import { EMPTY_CATALOG, useAreas, useDebouncedFilters, useMainTypes } from "@hooks";
+import { EMPTY_CATALOG, useAreas, useDebouncedFilters, useFilterDraft, useMainTypes } from "@hooks";
 import { catalogKeys } from "@shared/libs/catalogKeys";
 import { useHighchartsTheme } from "@hooks/useHighchartsTheme";
 import CardTabs from "@shared/components/CardTabs";
@@ -222,6 +222,10 @@ const DashboardPage = () => {
       states: [],
     };
   });
+  // El panel edita un borrador; las gráficas usan lo aplicado (`filters`).
+  // Antes cada opción de un selector múltiple volvía a pedir ~12 consultas.
+  const filterDraft = useFilterDraft(filters, setFilters);
+  const draftFilters = filterDraft.value;
   const [view, setView] = useState<DashboardView>("charts");
   const viewIndex = DASHBOARD_VIEWS.findIndex((item) => item.value === view);
   const isHistoricalView = view === "historical";
@@ -245,7 +249,7 @@ const DashboardPage = () => {
       (item) => String(item.id) === event.target.value,
     );
 
-    setFilters((prev) => ({
+    filterDraft.set((prev) => ({
       ...prev,
       manufacturingPlantId: event.target.value,
       manufacturingPlantName: selectedPlant?.name || "",
@@ -256,10 +260,11 @@ const DashboardPage = () => {
     }));
   };
 
-  // Las consultas (resumen, gráficas, mapa de calor, responsables) usan los
-  // filtros tras una pausa: elegir varias zonas o clasificaciones seguidas
-  // pedía las ~12 consultas de la pantalla una vez por cada opción.
-  const { debounced: queryFilters } = useDebouncedFilters(filters);
+  // Resumen, gráficas y mapa de calor consultan con los filtros aplicados.
+  const queryFilters = filters;
+  // Las opciones de Responsables siguen al borrador (tras una pausa: varias
+  // zonas elegidas seguidas son una sola consulta).
+  const { debounced: optionFilters } = useDebouncedFilters(draftFilters);
 
   useEffect(() => {
     if (hdsOnly) {
@@ -299,7 +304,7 @@ const DashboardPage = () => {
   const isRefreshingCharts = useIsFetching({ queryKey: ["dashboard"] }) > 0 && showCharts;
 
   const clearExtraFilters = () =>
-    setFilters((prev) => ({
+    filterDraft.applyNow((prev) => ({
       ...prev,
       areaIds: [],
       areaNames: [],
@@ -312,7 +317,7 @@ const DashboardPage = () => {
 
   const widenPeriod = () => {
     const { preset, startDate, endDate } = presetRange(WIDER_PRESET);
-    setFilters((prev) => ({
+    filterDraft.applyNow((prev) => ({
       ...prev,
       periodPreset: preset,
       startDate,
@@ -411,26 +416,26 @@ const DashboardPage = () => {
   // Zonas de la planta elegida (caché compartida).
   const areas =
     useAreas(
-      { manufacturingPlantId: filters.manufacturingPlantId },
-      { enabled: !hdsOnly && !!filters.manufacturingPlantId },
+      { manufacturingPlantId: draftFilters.manufacturingPlantId },
+      { enabled: !hdsOnly && !!draftFilters.manufacturingPlantId },
     ).data ?? EMPTY_CATALOG;
 
   // Responsables del filtro: con zonas y periodo, los que tienen hallazgos
   // ahí; si no, todos los usuarios de la planta.
   const shouldLoadResponsiblesByArea =
-    queryFilters.areaIds.length > 0 && !!queryFilters.startDate && !!queryFilters.endDate;
+    optionFilters.areaIds.length > 0 && !!optionFilters.startDate && !!optionFilters.endDate;
   const responsiblesParams = shouldLoadResponsiblesByArea
     ? {
-        manufacturingPlantId: queryFilters.manufacturingPlantId,
-        startDate: queryFilters.startDate,
-        endDate: queryFilters.endDate,
-        areaIds: queryFilters.areaIds,
-        states: queryFilters.states,
-        ...(queryFilters.mainTypeIds.length > 0 && {
-          mainTypeIds: queryFilters.mainTypeIds,
+        manufacturingPlantId: optionFilters.manufacturingPlantId,
+        startDate: optionFilters.startDate,
+        endDate: optionFilters.endDate,
+        areaIds: optionFilters.areaIds,
+        states: optionFilters.states,
+        ...(optionFilters.mainTypeIds.length > 0 && {
+          mainTypeIds: optionFilters.mainTypeIds,
         }),
       }
-    : { manufacturingPlantId: queryFilters.manufacturingPlantId };
+    : { manufacturingPlantId: optionFilters.manufacturingPlantId };
   const { data: responsibles = EMPTY_CATALOG } = useQuery<UserOption[]>({
     // Sin zonas: la misma lista (y llave) que los filtros de hallazgos, para
     // no pedirla otra vez al pasar del dashboard a la lista.
@@ -441,24 +446,24 @@ const DashboardPage = () => {
       shouldLoadResponsiblesByArea
         ? DashboardService.findResponsiblesByFilters(
             {
-              manufacturingPlantId: queryFilters.manufacturingPlantId,
-              startDate: queryFilters.startDate,
-              endDate: queryFilters.endDate,
-              areaIds: queryFilters.areaIds,
-              states: queryFilters.states,
-              ...(queryFilters.mainTypeIds.length > 0 && {
-                mainTypeIds: queryFilters.mainTypeIds,
+              manufacturingPlantId: optionFilters.manufacturingPlantId,
+              startDate: optionFilters.startDate,
+              endDate: optionFilters.endDate,
+              areaIds: optionFilters.areaIds,
+              states: optionFilters.states,
+              ...(optionFilters.mainTypeIds.length > 0 && {
+                mainTypeIds: optionFilters.mainTypeIds,
               }),
             },
             signal,
           )
         : UsersService.findAll(
             {
-              manufacturingPlantId: queryFilters.manufacturingPlantId,
+              manufacturingPlantId: optionFilters.manufacturingPlantId,
             },
             signal,
           ),
-    enabled: !hdsOnly && !!queryFilters.manufacturingPlantId,
+    enabled: !hdsOnly && !!optionFilters.manufacturingPlantId,
     placeholderData: keepPreviousData,
   });
 
@@ -633,8 +638,10 @@ const DashboardPage = () => {
                 }}
               >
                 <DashboardFiltersBar
-                  filters={filters}
-                  setFilters={setFilters}
+                  filters={draftFilters}
+                  setFilters={filterDraft.set}
+                  applied={filters}
+                  draft={filterDraft}
                   areas={areas}
                   availableMainTypes={availableMainTypes}
                   sortedResponsibles={sortedResponsibles}

@@ -238,7 +238,7 @@ test("dashboard: varias opciones elegidas seguidas recargan las gráficas una so
   await page.goto("/dashboard");
   const [plant] = await sessionPlants(page);
   await pickOption(page, "Planta", plant.name);
-  // Las gráficas de la planta salen tras el debounce de filtros (400 ms):
+  // Las gráficas de la planta salen al aplicar la planta:
   // se espera a que terminen antes de contar. networkidle no basta: si la
   // página ya estaba inactiva (íconos y logos en caché), responde de
   // inmediato y su lectura se sumaba a la de los estatus.
@@ -250,7 +250,7 @@ test("dashboard: varias opciones elegidas seguidas recargan las gráficas una so
   await expect.poll(() => api.count(/^\/dashboard\/status-by-filters\?/)).toBeGreaterThan(0);
   await page.waitForTimeout(1000);
 
-  // Cada cambio pedía todas las gráficas; ahora una vez al terminar.
+  // Cada opción pedía todas las gráficas; ahora una vez, al aplicar.
   expect(api.count(/^\/dashboard\/status-by-filters\?/)).toBe(1);
   expect(api.duplicates()).toEqual([]);
 });
@@ -290,7 +290,7 @@ for (const route of LISTS_WITH_PLANT) {
     await page.goto(route);
     const firstPage = /[?&]page=1(&|$)/;
     await expect.poll(() => api.count(firstPage)).toBeGreaterThan(0);
-    // Margen para la pausa de los filtros (500 ms) por si saliera otra.
+    // Margen por si saliera otra.
     await page.waitForTimeout(1200);
 
     expect(api.count(firstPage)).toBe(1);

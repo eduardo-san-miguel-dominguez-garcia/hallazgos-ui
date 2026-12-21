@@ -80,7 +80,6 @@ const GembaWalkObserversPage = () => {
         filters={filters}
         setFilters={setFilters}
         count={count}
-        canClear={JSON.stringify(filters) !== JSON.stringify(defaultFilters())}
         onClear={() => setFilters(defaultFilters())}
       />
       <BoneSkeleton name="gemba-walk-observers-list" bones={listBones} loading={isLoading}>

@@ -1,18 +1,14 @@
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
-import { Dispatch, SetStateAction, useEffect, useMemo, useState } from "react";
+import { Dispatch, SetStateAction, useEffect, useMemo } from "react";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { Dayjs } from "dayjs";
 
-import ClearAllIcon from "@mui/icons-material/ClearAll";
-import { Box } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { Paper } from "@mui/material";
-import { Chip } from "@mui/material";
 import { Grid } from "@mui/material";
 import { TextField } from "@mui/material";
-import { Button } from "@mui/material";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
@@ -25,6 +21,7 @@ import {
   CATALOG_STALE_TIME,
   EMPTY_CATALOG,
   useDebouncedFilters,
+  useFilterDraft,
   useMainTypes,
   useZones,
 } from "@hooks";
@@ -82,7 +79,17 @@ interface Props {
 
 const STATUSES = [STATUS_OPEN, STATUS_IN_PROGRESS, STATUS_CLOSED, STATUS_CANCELLED];
 
-const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
+/** IDs sin comas repetidas ni sobrantes al inicio o al final. */
+const normalizeEvidenceIds = (value: string) => value.replace(/,{2,}/g, ",").replace(/^,|,$/g, "");
+
+const FiltersEvidence = ({ filters: applied, setFilters: setApplied, count, sort }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar (antes, cada
+  // casilla de un selector múltiple era una consulta).
+  const draft = useFilterDraft(applied, setApplied, (value) => ({
+    ...value,
+    evidenceId: normalizeEvidenceIds(value.evidenceId),
+  }));
+  const { value: filters, set: setFilters } = draft;
   // Cada estatus con su color (círculo en la lista), legible en el tema.
   const themeMode = useTheme().palette.mode;
   const STATUS_OPTIONS = useMemo(
@@ -97,8 +104,6 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-
-  const [localEvidenceId, setLocalEvidenceId] = useState(filters.evidenceId);
 
   const parseDate = (value: string): Dayjs | null => {
     if (!value) return null;
@@ -117,8 +122,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
   const zones = useZones().data ?? EMPTY_CATALOG;
 
   const clearAllFilters = () => {
-    setLocalEvidenceId("");
-    setFilters({
+    draft.replace({
       evidenceId: "",
       manufacturingPlantId: "",
       mainTypeIds: [],
@@ -248,6 +252,14 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
     return uniqueSecondaryTypes;
   }, [filters.mainTypeIds, mainTypes]);
 
+  // Depurar un filtro que ya no corresponde (p. ej. un responsable que llegó
+  // del dashboard y no está en el lugar): sin otros cambios pendientes, el
+  // catálogo es el de lo aplicado y se aplica solo, sin dejar "1 cambio sin
+  // aplicar" que la persona no hizo. Con cambios pendientes, se depura el
+  // borrador y se aplica con lo demás.
+  const { dirty } = draft.control;
+  const { applyNow } = draft;
+
   useEffect(() => {
     if (!filters.secondaryTypeIds.length) {
       return;
@@ -261,12 +273,11 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
     );
 
     if (scopedSecondaryTypeIds.length !== filters.secondaryTypeIds.length) {
-      setFilters({
-        ...filters,
-        secondaryTypeIds: scopedSecondaryTypeIds,
-      });
+      const next = { ...filters, secondaryTypeIds: scopedSecondaryTypeIds };
+      if (dirty) setFilters(next);
+      else applyNow(next);
     }
-  }, [filters, secondaryTypes, setFilters]);
+  }, [filters, secondaryTypes, dirty, setFilters, applyNow]);
 
   useEffect(() => {
     if (!filters.responsibleIds.length) {
@@ -288,39 +299,13 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
     );
 
     if (scopedResponsibleIds.length !== filters.responsibleIds.length) {
-      setFilters({
-        ...filters,
-        responsibleIds: scopedResponsibleIds,
-      });
+      const next = { ...filters, responsibleIds: scopedResponsibleIds };
+      if (dirty) setFilters(next);
+      else applyNow(next);
     }
-  }, [filteredResponsibles, filters, responsiblesReady, setFilters]);
+  }, [filteredResponsibles, filters, responsiblesReady, dirty, setFilters, applyNow]);
 
-  const [previousEvidenceId, setPreviousEvidenceId] = useState(filters.evidenceId);
-  if (previousEvidenceId !== filters.evidenceId) {
-    setPreviousEvidenceId(filters.evidenceId);
-    setLocalEvidenceId(filters.evidenceId);
-  }
-
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      const normalizedEvidenceId = localEvidenceId.replace(/,{2,}/g, ",").replace(/^,|,$/g, "");
-
-      setFilters((prev) => {
-        if (prev.evidenceId === normalizedEvidenceId) {
-          return prev;
-        }
-
-        return {
-          ...prev,
-          evidenceId: normalizedEvidenceId,
-        };
-      });
-      // Más la pausa de la lista (FILTER_DEBOUNCE_MS): ~1 s en total, como antes.
-    }, 600);
-
-    return () => clearTimeout(timeoutId);
-  }, [localEvidenceId, setFilters]);
-
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const selectedFilterChips = useMemo(() => {
     const getNamesByIds = (
       ids: string[],
@@ -332,21 +317,18 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
 
     const chips: ActiveFilter[] = [];
 
-    if (filters.evidenceId) {
+    if (applied.evidenceId) {
       chips.push({
         key: "evidenceId",
-        label: filters.evidenceId.includes(",") ? "IDs" : "ID",
-        value: filters.evidenceId,
-        onRemove: () => {
-          setLocalEvidenceId("");
-          setFilters((prev) => ({ ...prev, evidenceId: "" }));
-        },
+        label: applied.evidenceId.includes(",") ? "IDs" : "ID",
+        value: applied.evidenceId,
+        onRemove: () => applyNow((prev) => ({ ...prev, evidenceId: "" })),
       });
     }
 
-    if (filters.manufacturingPlantId) {
+    if (applied.manufacturingPlantId) {
       const plant = manufacturingPlants.find(
-        (item) => String(item.id) === filters.manufacturingPlantId,
+        (item) => String(item.id) === applied.manufacturingPlantId,
       );
 
       if (plant) {
@@ -356,7 +338,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
           value: plant.name,
           // Igual que al cambiar la planta en su select.
           onRemove: () =>
-            setFilters((prev) => ({
+            applyNow((prev) => ({
               ...prev,
               manufacturingPlantId: "",
               areaIds: [],
@@ -368,14 +350,14 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
       }
     }
 
-    const mainTypeNames = getNamesByIds(filters.mainTypeIds, mainTypes);
+    const mainTypeNames = getNamesByIds(applied.mainTypeIds, mainTypes);
     if (mainTypeNames.length) {
       chips.push({
         key: "mainTypes",
         label: "Clasificación",
         value: joinNames(mainTypeNames),
         onRemove: () =>
-          setFilters((prev) => ({
+          applyNow((prev) => ({
             ...prev,
             mainTypeIds: [],
             secondaryTypeIds: [],
@@ -383,26 +365,26 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
       });
     }
 
-    const secondaryTypeNames = getNamesByIds(filters.secondaryTypeIds, secondaryTypes);
+    const secondaryTypeNames = getNamesByIds(applied.secondaryTypeIds, secondaryTypes);
     if (secondaryTypeNames.length) {
       chips.push({
         key: "secondaryTypes",
         label: "Tipo",
         value: joinNames(secondaryTypeNames),
-        onRemove: () => setFilters((prev) => ({ ...prev, secondaryTypeIds: [] })),
+        onRemove: () => applyNow((prev) => ({ ...prev, secondaryTypeIds: [] })),
       });
     }
 
-    const areaNames = filters.withoutArea
+    const areaNames = applied.withoutArea
       ? [WITHOUT_AREA_OPTION.name]
-      : getNamesByIds(filters.areaIds, areaOptions);
+      : getNamesByIds(applied.areaIds, areaOptions);
     if (areaNames.length) {
       chips.push({
         key: "areas",
         label: "Zonas",
         value: joinNames(areaNames),
         onRemove: () =>
-          setFilters((prev) => ({
+          applyNow((prev) => ({
             ...prev,
             areaIds: [],
             withoutArea: false,
@@ -412,145 +394,75 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
       });
     }
 
-    const zoneNames = getNamesByIds(filters.zoneIds, filteredZones);
+    const zoneNames = getNamesByIds(applied.zoneIds, filteredZones);
     if (zoneNames.length) {
       chips.push({
         key: "zones",
         label: "Lugar",
         value: joinNames(zoneNames),
-        onRemove: () => setFilters((prev) => ({ ...prev, zoneIds: [], responsibleIds: [] })),
+        onRemove: () => applyNow((prev) => ({ ...prev, zoneIds: [], responsibleIds: [] })),
       });
     }
 
-    const responsibleNames = getNamesByIds(filters.responsibleIds, filteredResponsibles);
+    const responsibleNames = getNamesByIds(applied.responsibleIds, filteredResponsibles);
     if (responsibleNames.length) {
       chips.push({
         key: "responsibles",
         label: "Responsables",
         value: joinNames(responsibleNames),
-        onRemove: () => setFilters((prev) => ({ ...prev, responsibleIds: [] })),
+        onRemove: () => applyNow((prev) => ({ ...prev, responsibleIds: [] })),
       });
     }
 
-    const stateNames = getNamesByIds(filters.states, STATUS_OPTIONS);
+    const stateNames = getNamesByIds(applied.states, STATUS_OPTIONS);
     if (stateNames.length) {
       chips.push({
         key: "states",
         label: "Estatus",
         value: joinNames(stateNames),
-        onRemove: () => setFilters((prev) => ({ ...prev, states: [] })),
+        onRemove: () => applyNow((prev) => ({ ...prev, states: [] })),
       });
     }
 
-    if (filters.startDate) {
+    if (applied.startDate) {
       chips.push({
         key: "startDate",
         label: "Desde",
-        value: filters.startDate,
-        onRemove: () => setFilters((prev) => ({ ...prev, startDate: "" })),
+        value: applied.startDate,
+        onRemove: () => applyNow((prev) => ({ ...prev, startDate: "" })),
       });
     }
 
-    if (filters.endDate) {
+    if (applied.endDate) {
       chips.push({
         key: "endDate",
         label: "Hasta",
-        value: filters.endDate,
-        onRemove: () => setFilters((prev) => ({ ...prev, endDate: "" })),
+        value: applied.endDate,
+        onRemove: () => applyNow((prev) => ({ ...prev, endDate: "" })),
       });
     }
 
     return chips;
   }, [
-    filters,
+    applied,
+    applyNow,
     areaOptions,
     filteredZones,
     filteredResponsibles,
     mainTypes,
     manufacturingPlants,
     secondaryTypes,
-    setFilters,
     STATUS_OPTIONS,
   ]);
-
-  const hasFiltersToClear = useMemo(
-    () =>
-      !!filters.evidenceId ||
-      !!filters.manufacturingPlantId ||
-      filters.mainTypeIds.length > 0 ||
-      filters.secondaryTypeIds.length > 0 ||
-      filters.areaIds.length > 0 ||
-      filters.withoutArea ||
-      filters.zoneIds.length > 0 ||
-      filters.responsibleIds.length > 0 ||
-      filters.states.length > 0 ||
-      !!filters.startDate ||
-      !!filters.endDate ||
-      !!localEvidenceId,
-    [
-      filters.evidenceId,
-      filters.manufacturingPlantId,
-      filters.mainTypeIds.length,
-      filters.secondaryTypeIds.length,
-      filters.areaIds.length,
-      filters.withoutArea,
-      filters.zoneIds.length,
-      filters.responsibleIds.length,
-      filters.states.length,
-      filters.startDate,
-      filters.endDate,
-      localEvidenceId,
-    ],
-  );
 
   return (
     <FilterBar
       sort={sort}
       count={count}
       activeFilters={selectedFilterChips}
+      draft={draft.control}
       onClearAll={clearAllFilters}
     >
-      <Grid
-        size={{
-          xs: 12,
-          sm: 12,
-          md: 12,
-        }}
-      >
-        <Box
-          sx={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: 1,
-          }}
-        >
-          {selectedFilterChips.length > 0 ? (
-            selectedFilterChips.map((chip) => (
-              <Chip
-                key={chip.key}
-                label={`${chip.label}: ${chip.value}`}
-                size="small"
-                variant="filled"
-                color="primary"
-              />
-            ))
-          ) : (
-            <Chip label="Sin filtros seleccionados" size="small" variant="filled" />
-          )}
-
-          {hasFiltersToClear && (
-            <Button
-              variant="contained"
-              size="small"
-              startIcon={<ClearAllIcon />}
-              onClick={clearAllFilters}
-              color="secondary"
-            >
-              Limpiar filtros
-            </Button>
-          )}
-        </Box>
-      </Grid>
       <Grid
         size={{
           xs: 12,
@@ -562,10 +474,13 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
           <TextField
             label="ID(s)"
             fullWidth
-            value={localEvidenceId}
+            value={filters.evidenceId}
             autoComplete="off"
             onChange={(event) =>
-              setLocalEvidenceId(event.target.value.replace(/[^\d,]/g, "").replace(/,{2,}/g, ","))
+              setFilters((prev) => ({
+                ...prev,
+                evidenceId: event.target.value.replace(/[^\d,]/g, "").replace(/,{2,}/g, ","),
+              }))
             }
             placeholder="IDs separadas por coma"
             slotProps={{

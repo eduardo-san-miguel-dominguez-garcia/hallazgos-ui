@@ -3,7 +3,7 @@ import { Paper } from "@mui/material";
 import { TextField } from "@mui/material";
 import dayjs from "dayjs";
 
-import { EMPTY_CATALOG, useTypesOfEvents, useZones } from "@hooks";
+import { EMPTY_CATALOG, useTypesOfEvents, useZones, useFilterDraft } from "@hooks";
 import SelectDefault from "@components/SelectDefault";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
 import DateFieldDMY from "@routes/gemba-walk/calendar/_components/DateFieldDMY";
@@ -13,7 +13,6 @@ import FilterBar, {
   formatDateDMY,
   optionLabel,
 } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersCiaels {
@@ -44,7 +43,10 @@ interface Props {
   sort?: TableSortControl;
 }
 
-const FiltersCiaels = ({ filters, setFilters, count, sort }: Props) => {
+const FiltersCiaels = ({ filters: applied, setFilters: setApplied, count, sort }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   const typesOfEvents = useTypesOfEvents().data ?? EMPTY_CATALOG;
   // Las zonas dependen de la planta elegida.
   const zones =
@@ -53,48 +55,45 @@ const FiltersCiaels = ({ filters, setFilters, count, sort }: Props) => {
       { enabled: !!filters.manufacturingPlantId },
     ).data ?? EMPTY_CATALOG;
 
-  const hasFiltersToClear = (Object.keys(DEFAULT_FILTERS_CIAELS) as (keyof IFiltersCiaels)[]).some(
-    (key) => filters[key] !== DEFAULT_FILTERS_CIAELS[key],
-  );
-
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
 
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
-      onRemove: () => setFilters({ ...filters, manufacturingPlantId: "", zoneId: "" }),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
+      onRemove: () => draft.applyNow({ ...applied, manufacturingPlantId: "", zoneId: "" }),
     },
-    !!filters.zoneId && {
+    !!applied.zoneId && {
       key: "zoneId",
       label: "Zona",
-      value: optionLabel(filters.zoneId, zones),
-      onRemove: () => setFilters({ ...filters, zoneId: "" }),
+      value: optionLabel(applied.zoneId, zones),
+      onRemove: () => draft.applyNow({ ...applied, zoneId: "" }),
     },
-    !!filters.typeOfEventId && {
+    !!applied.typeOfEventId && {
       key: "typeOfEventId",
       label: "Tipo de evento",
-      value: optionLabel(filters.typeOfEventId, typesOfEvents),
-      onRemove: () => setFilters({ ...filters, typeOfEventId: "" }),
+      value: optionLabel(applied.typeOfEventId, typesOfEvents),
+      onRemove: () => draft.applyNow({ ...applied, typeOfEventId: "" }),
     },
-    !!filters.employee && {
+    !!applied.employee && {
       key: "employee",
       label: "Colaborador",
-      value: filters.employee,
-      onRemove: () => setFilters({ ...filters, employee: "" }),
+      value: applied.employee,
+      onRemove: () => draft.applyNow({ ...applied, employee: "" }),
     },
-    !!filters.startDate && {
+    !!applied.startDate && {
       key: "startDate",
       label: "Desde",
-      value: formatDateDMY(filters.startDate),
-      onRemove: () => setFilters({ ...filters, startDate: "" }),
+      value: formatDateDMY(applied.startDate),
+      onRemove: () => draft.applyNow({ ...applied, startDate: "" }),
     },
-    !!filters.endDate && {
+    !!applied.endDate && {
       key: "endDate",
       label: "Hasta",
-      value: formatDateDMY(filters.endDate),
-      onRemove: () => setFilters({ ...filters, endDate: "" }),
+      value: formatDateDMY(applied.endDate),
+      onRemove: () => draft.applyNow({ ...applied, endDate: "" }),
     },
   );
 
@@ -103,12 +102,9 @@ const FiltersCiaels = ({ filters, setFilters, count, sort }: Props) => {
       sort={sort}
       count={count}
       activeFilters={activeFilters}
-      onClearAll={() => setFilters(DEFAULT_FILTERS_CIAELS)}
+      draft={draft.control}
+      onClearAll={() => draft.replace(DEFAULT_FILTERS_CIAELS)}
     >
-      <ClearFiltersButton
-        visible={hasFiltersToClear}
-        onClick={() => setFilters(DEFAULT_FILTERS_CIAELS)}
-      />
       <SelectManufacturingPlantsOwn
         value={filters.manufacturingPlantId}
         onChange={(e) => {

@@ -4,13 +4,12 @@ import { Grid } from "@mui/material";
 import { Paper } from "@mui/material";
 import { TextField } from "@mui/material";
 
-import { useGembaWalkZones } from "@hooks";
+import { useGembaWalkZones, useFilterDraft } from "@hooks";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
 import SelectDefault from "@components/SelectDefault";
 import { useUserSessionStore } from "@store";
 
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersGembaWalkObservers {
@@ -23,21 +22,21 @@ interface Props {
   filters: IFiltersGembaWalkObservers;
   setFilters: (filters: IFiltersGembaWalkObservers) => void;
   count: number;
-  // Visible cuando algún filtro difiere del valor por defecto.
-  canClear?: boolean;
   onClear?: () => void;
   // Orden de la tabla: referencia y controles en la barra.
   sort?: TableSortControl;
 }
 
 const FiltersGembaWalkObservers = ({
-  filters,
-  setFilters,
+  filters: applied,
+  setFilters: setApplied,
   count,
-  canClear = false,
   onClear,
   sort,
 }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   const { data: gembaZones } = useGembaWalkZones(
     { manufacturingPlantId: filters.manufacturingPlantId },
     { enabled: !!filters.manufacturingPlantId },
@@ -54,35 +53,48 @@ const FiltersGembaWalkObservers = ({
 
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
 
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
       onRemove: () =>
-        setFilters({
-          ...filters,
+        draft.applyNow({
+          ...applied,
           manufacturingPlantId: "",
           gembaWalkZoneId: "",
         }),
     },
-    !!filters.gembaWalkZoneId && {
+    !!applied.gembaWalkZoneId && {
       key: "gembaWalkZoneId",
       label: "Zona",
-      value: optionLabel(filters.gembaWalkZoneId, zones),
-      onRemove: () => setFilters({ ...filters, gembaWalkZoneId: "" }),
+      value: optionLabel(applied.gembaWalkZoneId, zones),
+      onRemove: () => draft.applyNow({ ...applied, gembaWalkZoneId: "" }),
     },
-    !!filters.userName && {
+    !!applied.userName && {
       key: "userName",
       label: "Usuario",
-      value: filters.userName,
-      onRemove: () => setFilters({ ...filters, userName: "" }),
+      value: applied.userName,
+      onRemove: () => draft.applyNow({ ...applied, userName: "" }),
     },
   );
 
   return (
-    <FilterBar sort={sort} count={count} activeFilters={activeFilters} onClearAll={onClear}>
-      <ClearFiltersButton visible={canClear} onClick={() => onClear?.()} />
+    <FilterBar
+      sort={sort}
+      count={count}
+      activeFilters={activeFilters}
+      draft={draft.control}
+      onClearAll={
+        onClear &&
+        (() => {
+          // Limpia también lo que no se había aplicado.
+          draft.control.discard();
+          onClear();
+        })
+      }
+    >
       <SelectManufacturingPlantsOwn
         value={filters.manufacturingPlantId}
         onChange={(e) =>

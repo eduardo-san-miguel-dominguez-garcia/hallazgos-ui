@@ -53,7 +53,6 @@ export default function EppPage() {
         },
         signal,
       ),
-    debounceMs: 400,
     // La planta seleccionada debe estar también en los filtros del debounce.
     enabled: (query) =>
       listVisible &&

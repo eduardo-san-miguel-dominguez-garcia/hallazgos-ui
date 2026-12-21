@@ -38,6 +38,11 @@ interface Options<TFilters, TItem> {
   initialRowsPerPage?: number;
   /** Ofrece "Todos" en el selector de filas (solo catálogos chicos). */
   allowAllRows?: boolean;
+  /**
+   * Pausa antes de consultar tras un cambio de filtros. Sin pausa por omisión:
+   * los filtros llegan ya aplicados (botón "Aplicar", useFilterDraft), no
+   * tecla por tecla.
+   */
   debounceMs?: number;
   /** Valida los filtros efectivos tras el debounce antes de pedir datos. */
   enabled?: boolean | ((filters: TFilters) => boolean);
@@ -52,7 +57,7 @@ const EMPTY_ROWS: never[] = [];
 
 /**
  * Lista paginada en la API con React Query:
- * - Debounce de filtros (no se pide en cada tecla).
+ * - Consulta con los filtros aplicados (o tras `debounceMs`, si se pide).
  * - Cambiar un filtro vuelve a la página 1 sin una petición intermedia.
  * - Conserva la página anterior mientras llega la nueva (sin parpadeo).
  * - Solo se muestra la respuesta de los filtros vigentes: una respuesta lenta
@@ -66,13 +71,14 @@ export function usePaginatedList<TFilters, TItem>({
   fetcher,
   initialRowsPerPage,
   allowAllRows = false,
-  debounceMs = 500,
+  debounceMs = 0,
   enabled = true,
   sort,
 }: Options<TFilters, TItem>) {
-  const [debouncedFilters] = useDebounce(filters, debounceMs, {
+  const [pausedFilters] = useDebounce(filters, debounceMs, {
     equalityFn: (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
   });
+  const debouncedFilters = debounceMs > 0 ? pausedFilters : filters;
   // El orden forma parte de la consulta: cambiarlo reinicia la página igual
   // que un filtro.
   const sortKey = sort ? `${sort.orderBy}:${sort.order}` : "";

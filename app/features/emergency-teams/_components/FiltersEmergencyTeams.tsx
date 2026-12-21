@@ -8,7 +8,7 @@ import { ExtinguisherType } from "@interfaces";
 import { useUserSessionStore } from "@store";
 
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
+import { useFilterDraft } from "@hooks";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 export interface IFiltersEmergencyTeams {
@@ -36,27 +36,36 @@ interface Props {
   sort?: TableSortControl;
 }
 
-const FiltersEmergencyTeams = ({ filters, setFilters, count, sort }: Props) => {
+const FiltersEmergencyTeams = ({
+  filters: applied,
+  setFilters: setApplied,
+  count,
+  sort,
+}: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
 
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
-      onRemove: () => setFilters({ ...filters, manufacturingPlantId: "" }),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
+      onRemove: () => draft.applyNow({ ...applied, manufacturingPlantId: "" }),
     },
-    !!filters.search && {
+    !!applied.search && {
       key: "search",
       label: "Ubicación o N. Extintor",
-      value: filters.search,
-      onRemove: () => setFilters({ ...filters, search: "" }),
+      value: applied.search,
+      onRemove: () => draft.applyNow({ ...applied, search: "" }),
     },
-    !!filters.typeOfExtinguisher && {
+    !!applied.typeOfExtinguisher && {
       key: "typeOfExtinguisher",
       label: "Tipo de extintor",
-      value: filters.typeOfExtinguisher,
-      onRemove: () => setFilters({ ...filters, typeOfExtinguisher: "" }),
+      value: applied.typeOfExtinguisher,
+      onRemove: () => draft.applyNow({ ...applied, typeOfExtinguisher: "" }),
     },
   );
 
@@ -65,12 +74,9 @@ const FiltersEmergencyTeams = ({ filters, setFilters, count, sort }: Props) => {
       sort={sort}
       count={count}
       activeFilters={activeFilters}
-      onClearAll={() => setFilters(DEFAULT_FILTERS_EMERGENCY_TEAMS)}
+      draft={draft.control}
+      onClearAll={() => draft.replace(DEFAULT_FILTERS_EMERGENCY_TEAMS)}
     >
-      <ClearFiltersButton
-        visible={Object.values(filters).some(Boolean)}
-        onClick={() => setFilters(DEFAULT_FILTERS_EMERGENCY_TEAMS)}
-      />
       <SelectManufacturingPlantsOwn
         value={filters.manufacturingPlantId}
         onChange={(e) =>

@@ -53,8 +53,33 @@ export const openFilters = async (page: Page) => {
   }
 };
 
-/** Elige una opción de un SelectDefault (Autocomplete de MUI) por su etiqueta. */
-export const pickOption = async (page: Page, label: string, option?: string | RegExp) => {
+/**
+ * Aplica los cambios del panel de filtros ("Aplicar filtros"): la lista solo
+ * consulta con lo aplicado. Sin cambios pendientes, o fuera de un panel de
+ * filtros (formularios, diálogos), no hace nada.
+ */
+export const applyFilters = async (page: Page) => {
+  // El botón vive en el panel (cerrado solo se ve el aviso).
+  await openFilters(page);
+  const apply = page
+    .getByRole("form", { name: "Editar filtros" })
+    .getByRole("button", { name: /^Aplicar filtros/ });
+  if (!(await apply.count()) || !(await apply.first().isVisible())) return;
+  if (await apply.first().isDisabled()) return;
+  await apply.first().click();
+  await expect(page.getByText(/cambios? sin aplicar/)).toHaveCount(0);
+};
+
+/**
+ * Elige una opción de un SelectDefault (Autocomplete de MUI) por su etiqueta.
+ * En un panel de filtros la aplica (`apply: false` para armar varias antes).
+ */
+export const pickOption = async (
+  page: Page,
+  label: string,
+  option?: string | RegExp,
+  { apply = true }: { apply?: boolean } = {},
+) => {
   await openFilters(page);
   const input = page.getByRole("combobox", { name: label, exact: true });
   await expect(input).toBeEnabled();
@@ -68,6 +93,7 @@ export const pickOption = async (page: Page, label: string, option?: string | Re
   const target = option ? options.filter({ hasText: option }).first() : options.first();
   const text = (await target.innerText()).trim();
   await target.click();
+  if (apply) await applyFilters(page);
   return text;
 };
 
@@ -114,7 +140,12 @@ export const viewTransitions = (page: Page) =>
   page.evaluate(() => (window as unknown as { viewTransitions: number }).viewTransitions);
 
 /** Elige las primeras `count` opciones de un multiselect de MUI y lo cierra. */
-export const pickMany = async (page: Page, label: string, count = 1) => {
+export const pickMany = async (
+  page: Page,
+  label: string,
+  count = 1,
+  { apply = true }: { apply?: boolean } = {},
+) => {
   await openFilters(page);
   await page.getByRole("combobox", { name: label, exact: true }).click();
 
@@ -132,6 +163,7 @@ export const pickMany = async (page: Page, label: string, count = 1) => {
     await option.click();
   }
   await page.keyboard.press("Escape");
+  if (apply) await applyFilters(page);
   return picked;
 };
 
@@ -140,6 +172,7 @@ export const fillDate = async (page: Page, label: string, date: string) => {
   await openFilters(page);
   await page.getByRole("group", { name: label }).getByRole("spinbutton").first().click();
   await page.keyboard.type(date.replace(/\D/g, ""));
+  await applyFilters(page);
 };
 
 /** Elige planta en SelectManufacturingPlantsOwn (con una sola, se elige sola). */

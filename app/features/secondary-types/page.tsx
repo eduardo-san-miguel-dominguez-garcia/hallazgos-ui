@@ -72,7 +72,6 @@ const SecondaryTypesPage = () => {
         filters={filters}
         setFilters={setFilters}
         count={count}
-        canClear={JSON.stringify(filters) !== JSON.stringify(defaultFilters())}
         onClear={() => setFilters(defaultFilters())}
       />
       <BoneSkeleton name="secondary-types-list" bones={listBones} loading={isLoading}>

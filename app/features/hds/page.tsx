@@ -10,7 +10,7 @@ import { TextField } from "@mui/material";
 import { Typography } from "@mui/material";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 
-import { usePaginatedList, useTableSort, useUploadProgress } from "@hooks";
+import { usePaginatedList, useTableSort, useUploadProgress, useFilterDraft } from "@hooks";
 import { useUserSessionStore } from "@store";
 import { ROLE_ADMINISTRADOR } from "@shared/constants";
 import { notify } from "@shared/utils";
@@ -20,7 +20,6 @@ import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import FilterBar, { compactFilters } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import { DeleteAction, EditAction, RowActions, ViewAction } from "@shared/components/RowActions";
 import ResponsiveTable, { type ResponsiveColumn } from "@shared/components/ResponsiveTable";
 import { HdsService } from "@services";
@@ -66,6 +65,9 @@ export const hdsFileError = (file: File) => {
 
 const HdsPage = () => {
   const [filters, setFilters] = useState<IFiltersHds>(DEFAULT_FILTERS_HDS);
+  // El panel edita un borrador; la lista consulta con lo aplicado (`filters`).
+  const draft = useFilterDraft(filters, setFilters);
+  const { value: draftFilters, set: setDraftFilters } = draft;
   const isAdmin = useUserSessionStore((state) => state.role) === ROLE_ADMINISTRADOR;
   const { confirm, confirmDialog } = useConfirmDialog();
   const progress = useUploadProgress();
@@ -193,15 +195,12 @@ const HdsPage = () => {
             key: "name",
             label: "Nombre",
             value: filters.name,
-            onRemove: () => setFilters({ ...filters, name: "" }),
+            onRemove: () => draft.applyNow({ ...filters, name: "" }),
           },
         )}
-        onClearAll={() => setFilters(DEFAULT_FILTERS_HDS)}
+        draft={draft.control}
+        onClearAll={() => draft.replace(DEFAULT_FILTERS_HDS)}
       >
-        <ClearFiltersButton
-          visible={!!filters.name}
-          onClick={() => setFilters(DEFAULT_FILTERS_HDS)}
-        />
         <Grid
           size={{
             xs: 12,
@@ -213,11 +212,11 @@ const HdsPage = () => {
             label="Nombre"
             fullWidth
             variant="outlined"
-            value={filters.name}
+            value={draftFilters.name}
             autoComplete="off"
             onChange={(e) => {
-              setFilters({
-                ...filters,
+              setDraftFilters({
+                ...draftFilters,
                 name: e.target.value,
               });
             }}

@@ -14,6 +14,7 @@ import {
   usePaginatedList,
   useRestoredPlantId,
   useTableSort,
+  useFilterDraft,
 } from "@hooks";
 import BoneSkeleton from "@shared/components/BoneSkeleton";
 import SelectDefault from "@components/SelectDefault";
@@ -29,7 +30,6 @@ import FilterBar, {
   formatDateDMY,
   optionLabel,
 } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import TableGembaWalks, {
   GEMBA_WALK_DEFAULT_SORT,
   GEMBA_WALK_SORT_OPTIONS,
@@ -80,20 +80,17 @@ const GembaWalksList = () => {
     ...defaultFilters(),
     manufacturingPlantId: restoredPlant,
   }));
-
-  const hasFiltersToClear = useMemo(() => {
-    const defaults = defaultFilters();
-    return (Object.keys(defaults) as (keyof typeof defaults)[]).some(
-      (key) => filters[key] !== defaults[key],
-    );
-  }, [filters]);
+  // El panel edita un borrador; la lista consulta con lo aplicado (`filters`).
+  const draft = useFilterDraft(filters, setFilters);
+  const { value: draftFilters, set: setDraftFilters } = draft;
 
   const router = useRouter();
 
   const userPlants = useUserSessionStore((state) => state.manufacturingPlants);
 
   const zones =
-    useGembaWalkZones({ manufacturingPlantId: filters.manufacturingPlantId }).data ?? EMPTY_CATALOG;
+    useGembaWalkZones({ manufacturingPlantId: draftFilters.manufacturingPlantId }).data ??
+    EMPTY_CATALOG;
 
   // Solo zonas de las plantas del usuario.
   const ownZones = useMemo(() => {
@@ -111,10 +108,10 @@ const GembaWalksList = () => {
     () =>
       toOptions(
         ownZones
-          .filter(({ nameZone }) => !filters.nameZone || nameZone === filters.nameZone)
+          .filter(({ nameZone }) => !draftFilters.nameZone || nameZone === draftFilters.nameZone)
           .map(({ nameLocation }) => nameLocation),
       ),
-    [ownZones, filters.nameZone],
+    [ownZones, draftFilters.nameZone],
   );
 
   const sort = useTableSort("gemba-walk", GEMBA_WALK_SORT_OPTIONS, GEMBA_WALK_DEFAULT_SORT);
@@ -174,7 +171,7 @@ const GembaWalksList = () => {
               label: "Planta",
               value: optionLabel(filters.manufacturingPlantId, userPlants ?? []),
               onRemove: () =>
-                setFilters((prev) => ({
+                draft.applyNow((prev) => ({
                   ...prev,
                   manufacturingPlantId: "",
                   nameZone: "",
@@ -185,20 +182,20 @@ const GembaWalksList = () => {
               key: "startDate",
               label: "Desde",
               value: formatDateDMY(filters.startDate),
-              onRemove: () => setFilters((prev) => ({ ...prev, startDate: "" })),
+              onRemove: () => draft.applyNow((prev) => ({ ...prev, startDate: "" })),
             },
             !!filters.endDate && {
               key: "endDate",
               label: "Hasta",
               value: formatDateDMY(filters.endDate),
-              onRemove: () => setFilters((prev) => ({ ...prev, endDate: "" })),
+              onRemove: () => draft.applyNow((prev) => ({ ...prev, endDate: "" })),
             },
             !!filters.nameZone && {
               key: "nameZone",
               label: "Zona",
               value: filters.nameZone,
               onRemove: () =>
-                setFilters((prev) => ({
+                draft.applyNow((prev) => ({
                   ...prev,
                   nameZone: "",
                   nameLocation: "",
@@ -208,25 +205,22 @@ const GembaWalksList = () => {
               key: "nameLocation",
               label: "Ubicación",
               value: filters.nameLocation,
-              onRemove: () => setFilters((prev) => ({ ...prev, nameLocation: "" })),
+              onRemove: () => draft.applyNow((prev) => ({ ...prev, nameLocation: "" })),
             },
             !!filters.isAdditional && {
               key: "isAdditional",
               label: "Adicional",
               value: optionLabel(filters.isAdditional, ADDITIONAL_OPTIONS),
-              onRemove: () => setFilters((prev) => ({ ...prev, isAdditional: "" })),
+              onRemove: () => draft.applyNow((prev) => ({ ...prev, isAdditional: "" })),
             },
           )}
-          onClearAll={() => setFilters(defaultFilters())}
+          draft={draft.control}
+          onClearAll={() => draft.replace(defaultFilters())}
         >
-          <ClearFiltersButton
-            visible={hasFiltersToClear}
-            onClick={() => setFilters(defaultFilters())}
-          />
           <SelectManufacturingPlantsOwn
-            value={filters.manufacturingPlantId}
+            value={draftFilters.manufacturingPlantId}
             onChange={(e) =>
-              setFilters((prev) =>
+              setDraftFilters((prev) =>
                 prev.manufacturingPlantId === e.target.value
                   ? prev
                   : {
@@ -242,24 +236,24 @@ const GembaWalksList = () => {
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
             <DateFieldDMY
               label="Desde"
-              value={filters.startDate}
-              onChange={(startDate) => setFilters((prev) => ({ ...prev, startDate }))}
+              value={draftFilters.startDate}
+              onChange={(startDate) => setDraftFilters((prev) => ({ ...prev, startDate }))}
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
             <DateFieldDMY
               label="Hasta"
-              value={filters.endDate}
-              onChange={(endDate) => setFilters((prev) => ({ ...prev, endDate }))}
+              value={draftFilters.endDate}
+              onChange={(endDate) => setDraftFilters((prev) => ({ ...prev, endDate }))}
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
             <SelectDefault
               data={zoneOptions}
               label="Zona"
-              value={filters.nameZone}
+              value={draftFilters.nameZone}
               onChange={(e) =>
-                setFilters((prev) => ({
+                setDraftFilters((prev) => ({
                   ...prev,
                   nameZone: e.target.value,
                   nameLocation: "",
@@ -272,8 +266,10 @@ const GembaWalksList = () => {
             <SelectDefault
               data={locationOptions}
               label="Ubicación"
-              value={filters.nameLocation}
-              onChange={(e) => setFilters((prev) => ({ ...prev, nameLocation: e.target.value }))}
+              value={draftFilters.nameLocation}
+              onChange={(e) =>
+                setDraftFilters((prev) => ({ ...prev, nameLocation: e.target.value }))
+              }
               isFilter={true}
             />
           </Grid>
@@ -281,8 +277,10 @@ const GembaWalksList = () => {
             <SelectDefault
               data={ADDITIONAL_OPTIONS}
               label="Adicional"
-              value={filters.isAdditional}
-              onChange={(e) => setFilters((prev) => ({ ...prev, isAdditional: e.target.value }))}
+              value={draftFilters.isAdditional}
+              onChange={(e) =>
+                setDraftFilters((prev) => ({ ...prev, isAdditional: e.target.value }))
+              }
               isFilter={true}
             />
           </Grid>

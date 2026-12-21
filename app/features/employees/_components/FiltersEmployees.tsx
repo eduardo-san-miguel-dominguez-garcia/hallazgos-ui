@@ -1,13 +1,12 @@
 import { Grid } from "@mui/material";
 import { Paper } from "@mui/material";
 import { TextField } from "@mui/material";
-import { useEmployeeCatalogs } from "@hooks";
+import { useEmployeeCatalogs, useFilterDraft } from "@hooks";
 import SelectDefault from "@components/SelectDefault";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
 import { useUserSessionStore } from "@store";
 
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
-import ClearFiltersButton from "@shared/components/ClearFiltersButton";
 import type { TableSortControl } from "@hooks/useTableSort";
 
 // Filtros de EmployeesService.findAll (lo usan otras pantallas).
@@ -53,57 +52,57 @@ interface Props {
   sort?: TableSortControl;
 }
 
-const FiltersEmployees = ({ filters, setFilters, count, sort }: Props) => {
+const FiltersEmployees = ({ filters: applied, setFilters: setApplied, count, sort }: Props) => {
+  // Los campos editan un borrador; la lista consulta al aplicar.
+  const draft = useFilterDraft(applied, setApplied);
+  const { value: filters, set: setFilters } = draft;
   const { data: catalogs } = useEmployeeCatalogs();
 
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
 
-  const hasFiltersToClear = (
-    Object.keys(DEFAULT_FILTERS_EMPLOYEES) as (keyof IFiltersEmployeesList)[]
-  ).some((key) => filters[key] !== DEFAULT_FILTERS_EMPLOYEES[key]);
-
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    !!filters.name && {
+    !!applied.name && {
       key: "name",
       label: "Nombre o código",
-      value: filters.name,
-      onRemove: () => setFilters({ ...filters, name: "" }),
+      value: applied.name,
+      onRemove: () => draft.applyNow({ ...applied, name: "" }),
     },
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: optionLabel(filters.manufacturingPlantId, manufacturingPlants),
-      onRemove: () => setFilters({ ...filters, manufacturingPlantId: "" }),
+      value: optionLabel(applied.manufacturingPlantId, manufacturingPlants),
+      onRemove: () => draft.applyNow({ ...applied, manufacturingPlantId: "" }),
     },
-    !!filters.areaId && {
+    !!applied.areaId && {
       key: "areaId",
       label: "Área",
-      value: optionLabel(filters.areaId, catalogs?.areas ?? []),
-      onRemove: () => setFilters({ ...filters, areaId: "" }),
+      value: optionLabel(applied.areaId, catalogs?.areas ?? []),
+      onRemove: () => draft.applyNow({ ...applied, areaId: "" }),
     },
-    !!filters.positionId && {
+    !!applied.positionId && {
       key: "positionId",
       label: "Puesto",
-      value: optionLabel(filters.positionId, catalogs?.positions ?? []),
-      onRemove: () => setFilters({ ...filters, positionId: "" }),
+      value: optionLabel(applied.positionId, catalogs?.positions ?? []),
+      onRemove: () => draft.applyNow({ ...applied, positionId: "" }),
     },
-    !!filters.genreId && {
+    !!applied.genreId && {
       key: "genreId",
       label: "Género",
-      value: optionLabel(filters.genreId, catalogs?.genres ?? []),
-      onRemove: () => setFilters({ ...filters, genreId: "" }),
+      value: optionLabel(applied.genreId, catalogs?.genres ?? []),
+      onRemove: () => draft.applyNow({ ...applied, genreId: "" }),
     },
     {
       key: "isActive",
       label: "Estado",
-      value: optionLabel(filters.isActive, STATUS_OPTIONS),
+      value: optionLabel(applied.isActive, STATUS_OPTIONS),
       // Todos es el valor por defecto.
       onRemove:
-        filters.isActive === DEFAULT_FILTERS_EMPLOYEES.isActive
+        applied.isActive === DEFAULT_FILTERS_EMPLOYEES.isActive
           ? undefined
           : () =>
-              setFilters({
-                ...filters,
+              draft.applyNow({
+                ...applied,
                 isActive: DEFAULT_FILTERS_EMPLOYEES.isActive,
               }),
     },
@@ -114,12 +113,9 @@ const FiltersEmployees = ({ filters, setFilters, count, sort }: Props) => {
       sort={sort}
       count={count}
       activeFilters={activeFilters}
-      onClearAll={() => setFilters(DEFAULT_FILTERS_EMPLOYEES)}
+      draft={draft.control}
+      onClearAll={() => draft.replace(DEFAULT_FILTERS_EMPLOYEES)}
     >
-      <ClearFiltersButton
-        visible={hasFiltersToClear}
-        onClick={() => setFilters(DEFAULT_FILTERS_EMPLOYEES)}
-      />
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <Paper>
           <TextField

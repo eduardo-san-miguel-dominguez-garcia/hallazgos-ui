@@ -20,6 +20,7 @@ import { UserOption } from "@interfaces";
 import FilterBar, { compactFilters, joinNames } from "@shared/components/FilterBar";
 import PeriodFilter from "@shared/components/PeriodFilter";
 import { PERIOD_PRESETS, type PeriodPreset } from "@shared/utils/period";
+import type { useFilterDraft } from "@hooks/useFilterDraft";
 
 export interface DashboardFilters {
   manufacturingPlantId: string;
@@ -38,8 +39,12 @@ export interface DashboardFilters {
 }
 
 interface DashboardFiltersBarProps {
+  /** Borrador que editan los campos. */
   filters: DashboardFilters;
   setFilters: Dispatch<SetStateAction<DashboardFilters>>;
+  /** Filtros aplicados (los de las gráficas): los resumen los chips. */
+  applied: DashboardFilters;
+  draft: ReturnType<typeof useFilterDraft<DashboardFilters>>;
   areas: Area[];
   availableMainTypes: MainType[];
   sortedResponsibles: UserOption[];
@@ -55,6 +60,8 @@ interface DashboardFiltersBarProps {
 export const DashboardFiltersBar = ({
   filters,
   setFilters,
+  applied,
+  draft,
   areas,
   availableMainTypes,
   sortedResponsibles,
@@ -72,40 +79,47 @@ export const DashboardFiltersBar = ({
       color: evidenceStatusColor(status, themeMode),
     }),
   );
+  // Resumen de lo aplicado; quitar un chip aplica al instante.
   const activeFilters = compactFilters(
-    filters.states.length > 0 && {
+    applied.states.length > 0 && {
       key: "states",
       label: "Estatus",
-      value: joinNames(filters.states),
-      onRemove: () => setFilters((prev) => ({ ...prev, states: [] })),
+      value: joinNames(applied.states),
+      onRemove: () => draft.applyNow((prev) => ({ ...prev, states: [] })),
     },
-    !!filters.manufacturingPlantId && {
+    !!applied.manufacturingPlantId && {
       key: "manufacturingPlantId",
       label: "Planta",
-      value: filters.manufacturingPlantName || "…",
+      value: applied.manufacturingPlantName || "…",
       onRemove: () =>
-        handlePlantChange({
-          target: { value: "" },
-        } as SelectChangeEvent<string>),
+        draft.applyNow((prev) => ({
+          ...prev,
+          manufacturingPlantId: "",
+          manufacturingPlantName: "",
+          areaIds: [],
+          areaNames: [],
+          responsibleIds: [],
+          responsibleNames: [],
+        })),
     },
     // Un solo filtro de periodo (antes "Desde" y "Hasta"). Sin quitar: el
     // dashboard siempre necesita uno.
-    !!filters.startDate &&
-      !!filters.endDate && {
+    !!applied.startDate &&
+      !!applied.endDate && {
         key: "period",
         label: "Periodo",
         value:
-          filters.periodPreset === "custom"
-            ? `${filters.startDate} – ${filters.endDate}`
-            : (PERIOD_PRESETS.find(({ value }) => value === filters.periodPreset)?.label ??
-              `${filters.startDate} – ${filters.endDate}`),
+          applied.periodPreset === "custom"
+            ? `${applied.startDate} – ${applied.endDate}`
+            : (PERIOD_PRESETS.find(({ value }) => value === applied.periodPreset)?.label ??
+              `${applied.startDate} – ${applied.endDate}`),
       },
-    filters.areaIds.length > 0 && {
+    applied.areaIds.length > 0 && {
       key: "areaIds",
       label: "Zonas",
-      value: joinNames(filters.areaNames),
+      value: joinNames(applied.areaNames),
       onRemove: () =>
-        setFilters((prev) => ({
+        draft.applyNow((prev) => ({
           ...prev,
           areaIds: [],
           areaNames: [],
@@ -113,23 +127,23 @@ export const DashboardFiltersBar = ({
           responsibleNames: [],
         })),
     },
-    filters.responsibleIds.length > 0 && {
+    applied.responsibleIds.length > 0 && {
       key: "responsibleIds",
       label: "Responsables",
-      value: joinNames(filters.responsibleNames),
+      value: joinNames(applied.responsibleNames),
       onRemove: () =>
-        setFilters((prev) => ({
+        draft.applyNow((prev) => ({
           ...prev,
           responsibleIds: [],
           responsibleNames: [],
         })),
     },
-    filters.mainTypeIds.length > 0 && {
+    applied.mainTypeIds.length > 0 && {
       key: "mainTypeIds",
       label: "Clasificación",
-      value: joinNames(filters.mainTypeNames),
+      value: joinNames(applied.mainTypeNames),
       onRemove: () =>
-        setFilters((prev) => ({
+        draft.applyNow((prev) => ({
           ...prev,
           mainTypeIds: [],
           mainTypeNames: [],
@@ -140,6 +154,7 @@ export const DashboardFiltersBar = ({
   return (
     <FilterBar
       activeFilters={activeFilters}
+      draft={draft.control}
       sx={{
         mb: 0,
         bgcolor: "background.paper",
