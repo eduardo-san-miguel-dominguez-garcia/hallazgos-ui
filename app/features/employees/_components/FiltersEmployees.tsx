@@ -163,6 +163,7 @@ const FiltersEmployees = ({ filters: applied, setFilters: setApplied, count, sor
       <Grid size={{ xs: 12, sm: 6, md: 3 }}>
         <SelectDefault
           data={STATUS_OPTIONS}
+          keepOrder
           label="Estado"
           value={filters.isActive}
           onChange={(e) =>

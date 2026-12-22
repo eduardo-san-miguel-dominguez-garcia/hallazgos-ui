@@ -106,8 +106,9 @@ test.describe("ICS", () => {
       ["standardOfBehaviorId", "711"],
       ["areaOfBehaviorId", "7111"],
       ["description", "E2E sin casco"],
-      ["employeesIds[0]", "8101"],
-      ["employeesIds[1]", "8102"],
+      // Los colaboradores se listan A-Z: "Dos" antes que "Uno".
+      ["employeesIds[0]", "8102"],
+      ["employeesIds[1]", "8101"],
     ]) {
       expect(fields).toContain(`name="${name}"\r\n\r\n${value}\r\n`);
     }

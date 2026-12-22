@@ -265,6 +265,7 @@ export const DashboardFiltersBar = ({
           <Box>
             <SelectDefault
               data={statusOptions}
+              keepOrder
               label="Estatus"
               multiple={true}
               isFilter={true}

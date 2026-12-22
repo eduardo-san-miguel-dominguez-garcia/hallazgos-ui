@@ -146,6 +146,7 @@ const GembaWalkEvaluationsFormPage = () => {
         <Grid size={{ xs: 12, sm: 6 }}>
           <SelectDefault
             data={categoryOptions}
+            keepOrder
             label="Categoría"
             value={form.category}
             onChange={(e) =>

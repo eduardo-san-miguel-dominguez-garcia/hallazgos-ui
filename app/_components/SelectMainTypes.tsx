@@ -4,6 +4,7 @@ import { FormControl } from "@mui/material";
 import { Select, SelectChangeEvent } from "@mui/material";
 
 import { useMainTypes } from "@hooks";
+import { sortByName } from "@shared/utils/sortOptions";
 
 interface Props {
   value: string;
@@ -25,7 +26,7 @@ const SelectMainTypes = ({ value, onChange, isFilter = false }: Props) => {
         onChange={onChange}
       >
         {isFilter && <MenuItem value="">Ninguno</MenuItem>}
-        {mainTypes.map((mainType) => (
+        {sortByName(mainTypes).map((mainType) => (
           <MenuItem key={mainType.id} value={mainType.id}>
             {mainType.name}
           </MenuItem>

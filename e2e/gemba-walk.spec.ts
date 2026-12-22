@@ -1039,6 +1039,8 @@ test.describe("Gemba Walk: catálogos", () => {
         })),
     });
 
+    // Zona fija: la primera planta (A-Z) puede no tener zonas de Gemba Walk.
+    await mockGet(page, "/gemba-walk/zones", [ZONE]);
     await page.goto("/gemba-walk/observers/form");
     await choosePlant(page);
     await pickOption(page, "Zona");

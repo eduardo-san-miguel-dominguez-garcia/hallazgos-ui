@@ -6,6 +6,7 @@ import { EMPTY_CATALOG, useManufacturingPlants } from "@hooks";
 import { useUserSessionStore } from "@store";
 import { usePlantSelectionStore } from "@store/plantSelection.store";
 import { readLastPlant, restoredPlantId } from "@shared/utils/lastPlant";
+import { sortByName } from "@shared/utils/sortOptions";
 import SelectDefault from "./SelectDefault";
 
 interface CommonProps {
@@ -93,12 +94,12 @@ export default function SelectManufacturingPlantsOwn(props: Props) {
           props.multiple
             ? [
                 { id: -1, name: props.value.length === plants.length ? "Ninguno" : "Todos" },
-                ...plants
-                  .map((plant) => ({ ...plant, id: plant.name }))
-                  .sort((a, b) => a.name.localeCompare(b.name, "es", { sensitivity: "base" })),
+                ...sortByName(plants.map((plant) => ({ ...plant, id: plant.name }))),
               ]
             : plants
         }
+        // "Todos"/"Ninguno" va primero; las plantas ya van A-Z.
+        keepOrder={props.multiple}
         label={label}
         multiple={props.multiple}
         value={props.value}

@@ -97,3 +97,4 @@ export {
 } from "./tableSort";
 export { sortQueryParams } from "./tableSort";
 export type { SortKind, SortOption, SortOrder, SortQuery, SortState } from "./tableSort";
+export { compareNames, sortByName } from "./sortOptions";

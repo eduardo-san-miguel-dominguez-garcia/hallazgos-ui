@@ -513,6 +513,7 @@ export default function HallazgosFormPage() {
               id: item.days,
               name: `${item.name} (${formatDayLabel(item.days)})`,
             }))}
+            keepOrder
             label="Prioridad (opcional)"
             value={priorityDays}
             onChange={(e) => setField("priorityDays", e.target.value)}

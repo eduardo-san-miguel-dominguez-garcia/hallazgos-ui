@@ -96,6 +96,52 @@ test.describe("Hallazgos: filtros", () => {
     await expect(type).not.toHaveAttribute("placeholder");
   });
 
+  // Los catálogos llegan en el orden de la API (a veces por id): los
+  // selectores los muestran A-Z. Los estatus conservan su orden de flujo.
+  test("los selectores muestran los catálogos en orden alfabético", async ({ page }) => {
+    const secondaryTypes = [
+      "E2E SEÑALIZACION - LUCES",
+      "E2E CONDICIÓN DE PUERTAS PRINCIPAL",
+      "E2E SIST. DE ILUMINACION",
+      "E2E CONDICIÓN DE PUERTAS EMPLEADOS",
+      "E2E CERRADURAS PUERTAS",
+      "E2E CONTROL DE ACCESO",
+    ].map((name, index) => ({ id: 9830 + index, name, isActive: true }));
+    await mockGet(page, "/main-types", [
+      { id: 9821, name: "E2E Seguridad", isActive: true, secondaryTypes },
+      { id: 9820, name: "E2E Mantenimiento", isActive: true, secondaryTypes: [] },
+    ]);
+    await page.goto("/hallazgos");
+    await openFilters(page);
+
+    const optionNames = async (label: string) => {
+      await page.getByRole("combobox", { name: label, exact: true }).click();
+      const options = page.getByRole("listbox").getByRole("option");
+      await expect(options.first()).toBeVisible();
+      const names = (await options.allTextContents()).map((name) => name.trim());
+      await page.keyboard.press("Escape");
+      return names;
+    };
+
+    expect(await optionNames("Clasificación")).toEqual(["E2E Mantenimiento", "E2E Seguridad"]);
+    await pickOption(page, "Clasificación", "E2E Seguridad", { apply: false });
+    await page.keyboard.press("Escape");
+    expect(await optionNames("Tipo")).toEqual([
+      "E2E CERRADURAS PUERTAS",
+      "E2E CONDICIÓN DE PUERTAS EMPLEADOS",
+      "E2E CONDICIÓN DE PUERTAS PRINCIPAL",
+      "E2E CONTROL DE ACCESO",
+      "E2E SEÑALIZACION - LUCES",
+      "E2E SIST. DE ILUMINACION",
+    ]);
+    expect(await optionNames("Estatus")).toEqual([
+      "Abierto",
+      "En progreso",
+      "Cerrado",
+      "Cancelado",
+    ]);
+  });
+
   // En RUM se vio a alguien tocar "Mes anterior" 9 veces seguidas antes de
   // encontrar los años para llegar a 2022.
   test("el calendario de fechas abre en los meses y el año está a un toque", async ({ page }) => {

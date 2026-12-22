@@ -9,6 +9,7 @@ import { Typography } from "@mui/material";
 import CheckBoxOutlineBlankIcon from "@mui/icons-material/CheckBoxOutlineBlank";
 import CheckBoxIcon from "@mui/icons-material/CheckBox";
 import { isMoreOptions, limitedFilterOptions } from "@shared/utils/autocompleteLimit";
+import { sortByName } from "@shared/utils/sortOptions";
 //import { FormHelperText } from "@mui/material";
 
 /** Círculo de referencia del color de una opción (el nombre ya lo dice). */
@@ -55,6 +56,9 @@ interface Props {
   name?: string;
   // Opciones en camino: spinner en el campo y "Cargando…" al abrir la lista.
   loading?: boolean;
+  // Las opciones se muestran A-Z. Solo las listas con un orden con sentido
+  // propio (estatus, prioridad, Sí/No, fechas, "Todas" al inicio) lo conservan.
+  keepOrder?: boolean;
 }
 
 export default function SelectDefault({
@@ -70,8 +74,10 @@ export default function SelectDefault({
   disabled = false,
   name = "",
   loading = false,
+  keepOrder = false,
 }: Props) {
   const autocompleteId = useId();
+  const options = keepOrder ? data : sortByName(data);
   // `helperText` es lo que falta elegir antes (p. ej. "Seleccione una
   // clasificación"). Antes deshabilitaba el campo: en celular se tocaba
   // varias veces sin respuesta (rage click en RUM). Ahora abre y lo explica.
@@ -103,7 +109,7 @@ export default function SelectDefault({
           };
           onChange(syntheticEvent as any, newValue);
         }}
-        options={blocked ? [] : data}
+        options={blocked ? [] : options}
         filterOptions={filterOptions}
         getOptionDisabled={(option) => isMoreOptions(option)}
         disableCloseOnSelect={multiple}

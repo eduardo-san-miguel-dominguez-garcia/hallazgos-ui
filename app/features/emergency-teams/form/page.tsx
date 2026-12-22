@@ -24,16 +24,12 @@ import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./emergency-teams-form.bones.json";
 import { DECIMAL_INPUT, toDecimal } from "@shared/utils/inputModes";
 import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
+import { compareNames } from "@shared/utils/sortOptions";
 
 const LIST_HREF = "/emergency-teams";
 
-const extinguisherTypes = [
-  ExtinguisherType.PQS,
-  ExtinguisherType.CO2,
-  ExtinguisherType.AFFF,
-  ExtinguisherType.EXTINTOR_TIPO_D,
-  ExtinguisherType.EXTINTOR_DE_SOLKAFLAN,
-];
+// A-Z, como el resto de los selectores.
+const extinguisherTypes = Object.values(ExtinguisherType).sort(compareNames);
 
 // Esqueleto de la edición, medido de esta pantalla (pnpm bones).
 const BONES = { name: "emergency-teams-form", data: formBones };

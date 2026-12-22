@@ -21,6 +21,7 @@ import { EmployeesService, IcsService } from "@services";
 import SelectDefault from "@components/SelectDefault";
 import { NUMERIC_INPUT } from "@shared/utils/inputModes";
 import { isMoreOptions, limitedFilterOptions } from "@shared/utils/autocompleteLimit";
+import { sortByName } from "@shared/utils/sortOptions";
 import type { EmployeeOption } from "@interfaces";
 import ImageORCamera from "@shared/components/ImageORCamera";
 import { dataURLtoFile } from "@shared/utils";
@@ -471,7 +472,7 @@ const IcsFormPage = () => {
             <Autocomplete
               id="campo-employees"
               multiple
-              options={employees}
+              options={sortByName(employees)}
               filterOptions={filterEmployees}
               getOptionDisabled={isMoreOptions}
               disableCloseOnSelect

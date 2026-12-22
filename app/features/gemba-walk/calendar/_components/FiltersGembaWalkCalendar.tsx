@@ -196,6 +196,7 @@ const FiltersGembaWalkCalendar = ({
       >
         <SelectDefault
           data={ADDITIONAL_OPTIONS}
+          keepOrder
           label="Adicional"
           value={filters.isAdditional}
           onChange={(e) =>

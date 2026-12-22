@@ -28,6 +28,7 @@ import TablePaginationActions from "@shared/components/TablePaginationActions";
 
 import { formatIsoDate, formatNumber, formatPercent } from "../_lib/biEpp";
 import { accentCard } from "@shared/utils/accentCard";
+import { compareNames } from "@shared/utils/sortOptions";
 import { matchesEmployee, rankEmployees, type EmployeeRanking } from "../_lib/outOfRange";
 
 const ROWS_PER_PAGE = 10;
@@ -127,11 +128,13 @@ export default function OutOfRangeRanking({
           sx={{ minWidth: 220 }}
         >
           <MenuItem value="">Todos los equipos</MenuItem>
-          {equipments.map(({ equipmentId, equipmentName }) => (
-            <MenuItem key={equipmentId} value={equipmentId}>
-              {equipmentName}
-            </MenuItem>
-          ))}
+          {[...equipments]
+            .sort((a, b) => compareNames(a.equipmentName, b.equipmentName))
+            .map(({ equipmentId, equipmentName }) => (
+              <MenuItem key={equipmentId} value={equipmentId}>
+                {equipmentName}
+              </MenuItem>
+            ))}
         </TextField>
       </Stack>
 

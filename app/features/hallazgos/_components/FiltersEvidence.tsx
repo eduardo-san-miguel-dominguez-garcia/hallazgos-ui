@@ -643,6 +643,7 @@ const FiltersEvidence = ({ filters: applied, setFilters: setApplied, count, sort
       >
         <SelectDefault
           data={STATUS_OPTIONS}
+          keepOrder
           label="Estatus"
           multiple={true}
           isFilter={true}

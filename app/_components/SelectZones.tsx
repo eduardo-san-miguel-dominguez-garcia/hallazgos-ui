@@ -5,6 +5,7 @@ import { FormHelperText } from "@mui/material";
 import { Select, SelectChangeEvent } from "@mui/material";
 
 import { useZones } from "@hooks";
+import { sortByName } from "@shared/utils/sortOptions";
 
 interface Props {
   value: string;
@@ -31,7 +32,7 @@ const SelectZones = ({ value, onChange, isFilter = false, manufacturingPlantId }
         disabled={!manufacturingPlantId}
       >
         {isFilter && <MenuItem value="">Ninguna</MenuItem>}
-        {zones.map((zone) => (
+        {sortByName(zones).map((zone) => (
           <MenuItem key={zone.id} value={zone.id}>
             {zone.name}
           </MenuItem>

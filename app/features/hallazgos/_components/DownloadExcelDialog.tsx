@@ -27,6 +27,7 @@ import {
 } from "@shared/utils/exportPeriod";
 import { FiltersEvidences } from "./FiltersEvidence";
 import type { SortQuery } from "@shared/utils/tableSort";
+import { sortByName } from "@shared/utils/sortOptions";
 
 interface Props {
   /** Filtros de la lista: se aplican también al Excel. */
@@ -126,7 +127,8 @@ export default function DownloadExcelDialog({ filters, onClose, sort, sortLabel 
             <SelectDefault
               label="Planta"
               name="exportPlantId"
-              data={[{ id: ALL_PLANTS, name: "Todas mis plantas" }, ...plants]}
+              data={[{ id: ALL_PLANTS, name: "Todas mis plantas" }, ...sortByName(plants)]}
+              keepOrder
               value={plantId}
               onChange={(event) => setPlantId(event.target.value || ALL_PLANTS)}
               disabled={download.isPending}

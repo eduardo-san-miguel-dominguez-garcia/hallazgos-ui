@@ -391,6 +391,7 @@ const GembaWalkForm = () => {
             <Grid size={{ xs: 12, sm: 6, md: 9 }}>
               <SelectDefault
                 data={eventOptions}
+                keepOrder
                 label="Recorrido programado (hoy)"
                 value={gembaWalkCalendarId}
                 onChange={(e) => {
