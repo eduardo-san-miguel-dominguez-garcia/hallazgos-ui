@@ -159,6 +159,42 @@ const rowOf = (page: Page, id: number) =>
     has: page.getByRole("rowheader", { name: String(id), exact: true }),
   });
 
+// RUM (dic-2026): cuatro clics seguidos en una fila sin que abriera el detalle.
+test.describe("Hallazgos: clic en la fila", () => {
+  const cellPoint = async (page: Page, id: number) => {
+    await openList(page);
+    const cell = rowOf(page, id).getByText("E2E Tipo", { exact: true });
+    await cell.click({ trial: true });
+    const box = (await cell.boundingBox())!;
+    return { x: box.x + 30, y: box.y + box.height / 2 };
+  };
+  const drag = async (page: Page, from: { x: number; y: number }, dx: number) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx, from.y, { steps: 4 });
+    await page.mouse.up();
+  };
+  const selectedText = (page: Page) => page.evaluate(() => window.getSelection()!.toString());
+  const details = (page: Page) => page.getByRole("dialog", { name: "Hallazgo #9002" });
+
+  test("arrastrar selecciona texto sin abrir; el siguiente clic sí abre", async ({ page }) => {
+    const point = await cellPoint(page, 9002);
+    await drag(page, { x: point.x - 10, y: point.y }, 40);
+    expect((await selectedText(page)).trim()).not.toBe("");
+    await page.waitForTimeout(700);
+    await expect(details(page)).toHaveCount(0);
+
+    // Justo sobre lo seleccionado: antes este clic no respondía.
+    await page.mouse.click(point.x, point.y);
+    await expect(details(page)).toBeVisible();
+  });
+
+  test("un clic que resbala unos píxeles abre el detalle", async ({ page }) => {
+    await drag(page, await cellPoint(page, 9002), 12);
+    await expect(details(page)).toBeVisible();
+  });
+});
+
 test.describe("Hallazgos: acciones", () => {
   // Quién hizo la última reasignación (antes no se registraba): solo en los
   // reasignados.

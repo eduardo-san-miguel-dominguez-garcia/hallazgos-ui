@@ -1,4 +1,4 @@
-import { Dispatch, SetStateAction, useState } from "react";
+import { Dispatch, SetStateAction, useRef, useState } from "react";
 
 import { useMutation } from "@tanstack/react-query";
 
@@ -16,6 +16,7 @@ import { StyledTableCell, StyledTableRow } from "@shared/components/TableDefault
 import { STATUS_CLOSED } from "@shared/constants";
 import EvidencePreview from "./EvidencePreview";
 import { canCrossfade, sharedElementTransition } from "@shared/utils/crossfade";
+import { isSelectionDrag } from "../_lib/selectionDrag";
 import { evidenceSharedElements, findEvidenceItem } from "../_lib/sharedEvidence";
 import { useEmphasizeJustSaved } from "@hooks/useEmphasizeJustSaved";
 import { markJustSaved } from "@shared/utils/justSaved";
@@ -174,6 +175,9 @@ export default function TableEvidences({
     markJustSaved(LIST_PATH, id, "updated");
     getData();
   };
+
+  // Dónde se presionó el mouse, para distinguir un clic de un arrastre.
+  const pressPoint = useRef<{ x: number; y: number } | null>(null);
 
   /** Abre el detalle; con `origin` (algo dentro de la tarjeta o fila) viaja desde ahí. */
   const openDetails = (row: EvidenceRow, origin?: Element | null) => {
@@ -362,20 +366,21 @@ export default function TableEvidences({
               }}
               // RUM mostraba clics "muertos" en las filas: se esperaba que
               // abrieran el detalle. Se ignoran los clics en controles propios
-              // (chip, menú de acciones y sus portales) y al seleccionar texto.
+              // (chip, menú de acciones y sus portales) y al seleccionar texto
+              // arrastrando. Una selección anterior no cuenta: con texto ya
+              // seleccionado en la fila, el clic no respondía.
+              onMouseDown={(event) => {
+                pressPoint.current = { x: event.clientX, y: event.clientY };
+              }}
               onClick={(event) => {
                 const target = event.target as HTMLElement;
                 if (!event.currentTarget.contains(target)) return;
                 if (target.closest("button, a, input, [role='button']")) return;
-                const selection = window.getSelection();
-                if (
-                  selection &&
-                  selection.toString().trim() &&
-                  ((selection.anchorNode && event.currentTarget.contains(selection.anchorNode)) ||
-                    (selection.focusNode && event.currentTarget.contains(selection.focusNode)))
-                ) {
-                  return;
-                }
+                const selecting = isSelectionDrag(pressPoint.current, {
+                  x: event.clientX,
+                  y: event.clientY,
+                });
+                if (selecting && window.getSelection()?.toString().trim()) return;
                 openDetails(row, event.currentTarget);
               }}
             >

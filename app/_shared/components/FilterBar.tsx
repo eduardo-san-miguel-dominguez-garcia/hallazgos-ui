@@ -30,6 +30,7 @@ import EditNoteIcon from "@mui/icons-material/EditNote";
 
 import type { TableSortControl } from "@hooks/useTableSort";
 import type { FilterDraftControl } from "@hooks/useFilterDraft";
+import { TOUCH_MEDIA } from "../../theme";
 import { BOTTOM_NAV_HEIGHT, useBottomNavVisible } from "./MobileBottomNav";
 import {
   directionLabel,
@@ -139,6 +140,7 @@ export default function FilterBar({
   const contentId = useId();
   const [expanded, setExpanded] = useState(false);
   const sortFieldRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   const updateExpanded = (next: boolean) => {
     setExpanded(next);
@@ -181,6 +183,7 @@ export default function FilterBar({
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, pr: 1 }}>
         <Typography variant="subtitle2" component="h2" sx={{ m: 0, flex: 1, minWidth: 0 }}>
           <ButtonBase
+            ref={toggleRef}
             data-dd-action-name={expanded ? "Ocultar filtros" : "Mostrar filtros"}
             aria-expanded={expanded}
             aria-controls={contentId}
@@ -328,7 +331,16 @@ export default function FilterBar({
             {activeFilters.map((filter) => (
               <Chip
                 key={filter.key}
-                data-dd-action-name={`Quitar filtro: ${filter.label}`}
+                data-dd-action-name={`Editar filtro: ${filter.label}`}
+                aria-label={`${filter.label}: ${filter.value}`}
+                aria-keyshortcuts={filter.onRemove ? "Delete" : undefined}
+                // RUM: se tocaba el texto del chip y no pasaba nada (solo
+                // respondía la "x"). Abre el panel; quitar sigue en la "x".
+                onClick={() => {
+                  updateExpanded(true);
+                  // El chip se desmonta: el foco no debe perderse.
+                  toggleRef.current?.focus();
+                }}
                 size="small"
                 color="primary"
                 variant="outlined"
@@ -344,8 +356,27 @@ export default function FilterBar({
                   </>
                 }
                 onDelete={filter.onRemove}
-                deleteIcon={<CancelIcon titleAccess={`Quitar filtro ${filter.label}`} />}
-                sx={{ maxWidth: "100%" }}
+                deleteIcon={
+                  <span data-dd-action-name={`Quitar filtro: ${filter.label}`}>
+                    <CancelIcon fontSize="inherit" titleAccess={`Quitar filtro ${filter.label}`} />
+                  </span>
+                }
+                sx={{
+                  maxWidth: "100%",
+                  // La "x" responde en todo el alto del chip y, en pantallas
+                  // táctiles, mide 44 px de ancho.
+                  "& .MuiChip-deleteIcon": {
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    alignSelf: "stretch",
+                    flexShrink: 0,
+                    width: 28,
+                    height: "auto",
+                    m: 0,
+                    [TOUCH_MEDIA]: { width: 44 },
+                  },
+                }}
               />
             ))}
             {canClearAll && (

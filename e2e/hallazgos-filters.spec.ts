@@ -384,6 +384,56 @@ test.describe("Hallazgos: filtros", () => {
   });
 });
 
+// RUM (dic-2026): se tocaba el texto del chip y no pasaba nada; solo la "x".
+test.describe("Hallazgos: chips de filtros aplicados", () => {
+  const openWithFilter = async (page: Page) => {
+    await page.goto("/hallazgos?states=Abierto");
+    const applied = page.getByRole("group", { name: "Filtros aplicados" });
+    const status = applied.getByRole("button", { name: "Estatus: Abierto" });
+    await expect(status).toBeVisible();
+    const toggle = page
+      .getByRole("region", { name: "Filtros" })
+      .getByRole("button", { name: /^Filtros/ });
+    return { status, toggle };
+  };
+
+  test("tocar el texto abre el panel sin quitar el filtro", async ({ page }) => {
+    const { status, toggle } = await openWithFilter(page);
+    await status.getByText("Abierto").click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(toggle).toBeFocused();
+    await expect(page.getByRole("combobox", { name: "Estatus" })).toBeVisible();
+    await collapseFilters(page);
+    await expect(status).toBeVisible();
+  });
+
+  test("con teclado: Enter abre el panel y Suprimir quita el filtro", async ({ page }) => {
+    const { status, toggle } = await openWithFilter(page);
+    await status.press("Enter");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await collapseFilters(page);
+    await status.press("Delete");
+    await expect(status).toHaveCount(0);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test.describe("en celular", () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test("la «x» mide al menos 44 px de ancho y toda su área quita el filtro", async ({ page }) => {
+      const { status, toggle } = await openWithFilter(page);
+      const remove = status.locator(".MuiChip-deleteIcon");
+      const box = (await remove.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(40);
+      // En la orilla, lejos del ícono.
+      await page.touchscreen.tap(box.x + 3, box.y + 3);
+      await expect(status).toHaveCount(0);
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    });
+  });
+});
+
 test.describe("Hallazgos: quitar filtros", () => {
   test("cada chip quita su filtro y las fechas se limpian desde su campo", async ({ page }) => {
     test.setTimeout(120_000);
