@@ -168,7 +168,7 @@ overrides:
 
 patchedDependencies:
   react-html5-camera-photo@1.5.11: 4f8b4e5f0fb23fc67cdebc0ec039cf3deeea0350d9e2618075878e84ad3e7396
-  signature_pad@2.3.2: 1b643e0a21063a6d81a3ee9b018dbeffb50cabaa97af512c9c947c03d39ab5b1
+  signature_pad@2.3.2: 97103ee433f1fd822e3f8dbc72d8e3dd59039b982be3967f2d8c6295de63ae98
 
 importers:
 
@@ -4686,7 +4686,7 @@ snapshots:
       prop-types: 15.8.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      signature_pad: 2.3.2(patch_hash=1b643e0a21063a6d81a3ee9b018dbeffb50cabaa97af512c9c947c03d39ab5b1)
+      signature_pad: 2.3.2(patch_hash=97103ee433f1fd822e3f8dbc72d8e3dd59039b982be3967f2d8c6295de63ae98)
       trim-canvas: 0.1.2
     optionalDependencies:
       '@types/prop-types': 15.7.15
@@ -4770,7 +4770,7 @@ snapshots:
 
   signal-exit@4.1.0: {}
 
-  signature_pad@2.3.2(patch_hash=1b643e0a21063a6d81a3ee9b018dbeffb50cabaa97af512c9c947c03d39ab5b1): {}
+  signature_pad@2.3.2(patch_hash=97103ee433f1fd822e3f8dbc72d8e3dd59039b982be3967f2d8c6295de63ae98): {}
 
   sirv@3.0.2:
     dependencies:

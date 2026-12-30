@@ -1,8 +1,28 @@
 diff --git a/dist/signature_pad.js b/dist/signature_pad.js
-index ca7b3b2d420a4c1bbca34c8d8fcb284c921bf14c..a58b09bb1d367f68475796f1f306ae82526edf74 100644
+index ca7b3b2d420a4c1bbca34c8d8fcb284c921bf14c..aacb01716f61de88dc38a73df9393905ceb1cfd7 100644
 --- a/dist/signature_pad.js
 +++ b/dist/signature_pad.js
-@@ -265,6 +265,15 @@ SignaturePad.prototype._strokeBegin = function (event) {
+@@ -169,7 +169,9 @@ function SignaturePad(canvas, options) {
+ 
+   this._handleTouchMove = function (event) {
+     // Prevent scrolling.
+-    event.preventDefault();
++    // hallazgos-ui: once the browser owns the gesture the event is not
++    // cancelable and Chrome reports IgnoredEventCancel (RUM).
++    if (event.cancelable) event.preventDefault();
+ 
+     var touch = event.targetTouches[0];
+     self._strokeMoveUpdate(touch);
+@@ -178,7 +180,7 @@ function SignaturePad(canvas, options) {
+   this._handleTouchEnd = function (event) {
+     var wasCanvasTouched = event.target === self._canvas;
+     if (wasCanvasTouched) {
+-      event.preventDefault();
++      if (event.cancelable) event.preventDefault();
+       self._strokeEnd(event);
+     }
+   };
+@@ -265,6 +267,15 @@ SignaturePad.prototype._strokeBegin = function (event) {
  };
  
  SignaturePad.prototype._strokeUpdate = function (event) {
@@ -18,7 +38,7 @@ index ca7b3b2d420a4c1bbca34c8d8fcb284c921bf14c..a58b09bb1d367f68475796f1f306ae82
    var x = event.clientX;
    var y = event.clientY;
  
-@@ -300,8 +309,9 @@ SignaturePad.prototype._strokeEnd = function (event) {
+@@ -300,8 +311,9 @@ SignaturePad.prototype._strokeEnd = function (event) {
      this._drawDot(point);
    }
  
@@ -31,10 +51,30 @@ index ca7b3b2d420a4c1bbca34c8d8fcb284c921bf14c..a58b09bb1d367f68475796f1f306ae82
  
      // When drawing a dot, there's only one point in a group, so without this check
 diff --git a/dist/signature_pad.mjs b/dist/signature_pad.mjs
-index ce5f5a4b5135048bdc7f4ff5f71ed39e2d701ea8..e34a9e0c6a0d3dae49af028bd762f4bfc5f01ded 100644
+index ce5f5a4b5135048bdc7f4ff5f71ed39e2d701ea8..1261c3a3c0e8c2be41ae81f87b1dd2209f37cb46 100644
 --- a/dist/signature_pad.mjs
 +++ b/dist/signature_pad.mjs
-@@ -259,6 +259,15 @@ SignaturePad.prototype._strokeBegin = function (event) {
+@@ -163,7 +163,9 @@ function SignaturePad(canvas, options) {
+ 
+   this._handleTouchMove = function (event) {
+     // Prevent scrolling.
+-    event.preventDefault();
++    // hallazgos-ui: once the browser owns the gesture the event is not
++    // cancelable and Chrome reports IgnoredEventCancel (RUM).
++    if (event.cancelable) event.preventDefault();
+ 
+     var touch = event.targetTouches[0];
+     self._strokeMoveUpdate(touch);
+@@ -172,7 +174,7 @@ function SignaturePad(canvas, options) {
+   this._handleTouchEnd = function (event) {
+     var wasCanvasTouched = event.target === self._canvas;
+     if (wasCanvasTouched) {
+-      event.preventDefault();
++      if (event.cancelable) event.preventDefault();
+       self._strokeEnd(event);
+     }
+   };
+@@ -259,6 +261,15 @@ SignaturePad.prototype._strokeBegin = function (event) {
  };
  
  SignaturePad.prototype._strokeUpdate = function (event) {
@@ -50,7 +90,7 @@ index ce5f5a4b5135048bdc7f4ff5f71ed39e2d701ea8..e34a9e0c6a0d3dae49af028bd762f4bf
    var x = event.clientX;
    var y = event.clientY;
  
-@@ -294,8 +303,9 @@ SignaturePad.prototype._strokeEnd = function (event) {
+@@ -294,8 +305,9 @@ SignaturePad.prototype._strokeEnd = function (event) {
      this._drawDot(point);
    }
  
